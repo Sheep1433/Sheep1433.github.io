@@ -27,7 +27,7 @@
 <meta property="og:description" content="从 Noesis 的思考内容回传实现出发，讨论多轮 Agent 中的 reasoning 状态、前缀缓存、KV 分叉，以及历史思考的保留与清理。">
 <meta property="og:locale" content="zh_CN">
 <meta property="article:published_time" content="2026-12-27T11:44:00.000Z">
-<meta property="article:modified_time" content="2026-12-27T12:32:10.502Z">
+<meta property="article:modified_time" content="2026-12-27T14:25:36.760Z">
 <meta property="article:author" content="Sheep">
 <meta property="article:tag" content="Agent">
 <meta property="article:tag" content="Reasoning">
@@ -70,6 +70,12 @@
   <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
 
 
+
+
+  
+
+  <script class="next-config" data-name="enableMath" type="application/json">true</script><script class="next-config" data-name="mathjax" type="application/json">{"enable":true,"tags":"none","js":{"url":"https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.js","integrity":"sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI="}}</script>
+<script src="/js/third-party/math/mathjax.js" defer></script>
 
 
 
@@ -227,7 +233,7 @@
       <span class="post-meta-item-text">发表于</span>
       
 
-      <time title="创建时间：2026-12-27 19:44:00 / 修改时间：20:32:10" itemprop="dateCreated datePublished" datetime="2026-12-27T19:44:00+08:00">2026-12-27</time>
+      <time title="创建时间：2026-12-27 19:44:00 / 修改时间：22:25:36" itemprop="dateCreated datePublished" datetime="2026-12-27T19:44:00+08:00">2026-12-27</time>
     </span>
     <span class="post-meta-item">
       <span class="post-meta-item-icon">
@@ -385,15 +391,18 @@ flowchart LR
 <p>上面的路径是完整保留 reasoning 的情况，下面则是删除 reasoning 后形成的新路径。绿色表示理论上可以复用的 KV，黄色表示需要重新计算的部分。</p>
 <p>从 $P_t$ 结束的位置开始，两条序列就分叉了。虽然 $A_t$ 的文本完全没有变化，但 Prefix Cache 无法跳过中间的 $R_t$，再继续命中后面的 $A_t$。不过前面的 $P_t$ 仍然可以复用，并不需要重新计算整个 Prompt。</p>
 <p>如果使用 vLLM 这种按完整 Block 缓存的实现，设 Block 大小为 $B$，实际能够命中的前缀长度还需要向下取整：</p>
-<p>$$<br>L_{\text{cached}} &#x3D;<br>\left\lfloor \frac{|P_t|}{B} \right\rfloor B<br>$$</p>
+$$L_{\text{cached}} = \left\lfloor \frac{|P_t|}{B} \right\rfloor B$$
+
 <p>分叉点所在的 Block 如果无法完整匹配，还可能额外重算最多 $B-1$ 个前缀 token。实际缓存命中还受到模型版本、Tokenizer、Chat Template、特殊 token、缓存驱逐和请求路由等因素影响。</p>
 <p>这里讨论的是上一轮生成 KV 可以被后续请求复用的理想情况。对于托管 API，客户端通常看不到服务端内部的物理执行状态。即使 previous_response_id 可以正常续接，也不能据此判断服务端是不是直接复用了同一条 GPU KV Chain。</p>
 <h3 id="为什么不能直接把中间的-KV-删掉"><a href="#为什么不能直接把中间的-KV-删掉" class="headerlink" title="为什么不能直接把中间的 KV 删掉"></a>为什么不能直接把中间的 KV 删掉</h3><p>既然 reasoning 对应的 token 不需要了，能不能直接把它的 KV 删掉，再把后面的答案接上去？这个想法乍一看挺合理。毕竟答案文本没有变化，为什么还要重新计算？</p>
 <p>问题在于，KV 并不是 token 文本本身的静态表示。</p>
 <p>对于标准 Decoder-only 因果 Transformer，原来答案中第 $i$ 个 token 对应的 KV 可以抽象为：</p>
-<p>$$<br>KV(A_t,i)&#x3D;f_\theta(P_t,R_t,A_{t,\leq i},p_i)<br>$$</p>
+$$KV(A_t,i)=f_\theta(P_t,R_t,A_{t,\leq i},p_i)$$
+
 <p>删除 reasoning 后，需要的则是：</p>
-<p>$$<br>KV’(A_t,i)&#x3D;f_\theta(P_t,A_{t,\leq i},p’_i)<br>$$</p>
+$$KV'(A_t,i)=f_\theta(P_t,A_{t,\leq i},p'_i)$$
+
 <p>原来的答案 token 在计算时可以注意到前面的 reasoning。删除这段 reasoning 后，答案 token 所处的上下文已经变了。除此之外，后续 token 的位置编号也可能前移，RoPE 相位随之发生变化。即使暂时不考虑位置编码，前序上下文发生变化这一点，就已经足以让原来的 KV 不再适用于新的序列。而前面答案 token 的隐藏状态变化后，又会继续影响后面的答案 token。因此，可以直接保留的是答案文本，而不是它在旧上下文中计算出来的 KV。</p>
 <p>好在因果注意力保证了 $P_t$ 不会受到后面生成内容的影响，所以前面已经计算好的部分不需要动。旧分支上的 KV 仍然有效，只是不能直接拼接到新分支上。</p>
 <h3 id="工具调用中的-reasoning-回传"><a href="#工具调用中的-reasoning-回传" class="headerlink" title="工具调用中的 reasoning 回传"></a>工具调用中的 reasoning 回传</h3><p>放到工具调用场景中也是一样的。假设 $S$ 是静态前缀，$U_1$ 是用户输入，$R_1$ 是思考，$C_1$ 是模型生成的正文或工具调用。</p>
@@ -464,7 +473,8 @@ flowchart LR
 <p>如果会话还要继续很久，这 4,000 tokens 原本会一直占用上下文空间。对于密集全注意力模型，它们还会增加后续每一步 Decode 的注意力长度，以及活跃会话的 KV Cache 占用。这里说的是活跃序列所需的 KV，旧分支上的缓存并不会因为客户端删除了一段历史就立即从服务端释放，什么时候驱逐仍然由推理引擎决定。</p>
 <p>从这个角度看，清理已经完成的历史思考可能是划算的，尤其是 reasoning 远长于最终答案的时候。不过，token 数量和实际计算成本也不能直接画等号。</p>
 <p>假设可复用历史长度为 $H$，新增 Prefill 长度为 $q$，密集全注意力中的 Attention 计算量大致包含：</p>
-<p>$$<br>qH+\frac{q(q+1)}{2}<br>$$</p>
+$$qH+\frac{q(q+1)}{2}$$
+
 <p>即使新增 Prefill 的 token 数量相同，历史上下文长度不同，实际计算开销也可能不同。此外还有 KV 读取、显存带宽和远端缓存加载等开销。不同模型架构下，实际成本也会有所区别。</p>
 <p>前面这个例子删除的是紧挨着当前轮次的 reasoning。如果删除的是十几轮之前的一段历史思考，那么从那个位置开始，后面所有的消息都可能需要重新 Prefill。这个时候，重新计算的成本就不只是几百个答案 token 了。所以清理的时机也很重要。如果已经决定某段 reasoning 不再保留，越早处理，通常需要重新计算的后缀就越短。</p>
 <p>当然，更重要的还是任务质量。如果为了省几千个 token，把模型当前还需要的计划删掉，导致它重新分析问题、重复调用工具，最后反而可能消耗更多 token。这也是为什么我目前更倾向于在完整 Assistant Turn 之间考虑清理策略，而不是在尚未结束的工具循环中做这件事。</p>
@@ -472,10 +482,12 @@ flowchart LR
 <h2 id="一次实际的缓存统计"><a href="#一次实际的缓存统计" class="headerlink" title="一次实际的缓存统计"></a>一次实际的缓存统计</h2><p>12 月 27 日，我在火山方舟的 DeepSeek V4 Flash 上跑了一条会话，一共有 15 次模型请求，整体缓存命中率为 97.36%。回传的 reasoning_content 大约只占每轮总输入的 1% 到 3%，其余大部分是静态前缀和已经积累的历史消息。</p>
 <p>其中命中率最低的一轮是 91.84%。单看这个数字，很容易以为缓存中途断了一次。但翻了一下请求记录，发现那一轮新增了约 1,558 tokens 的工具输出。</p>
 <p>平时看的缓存命中率通常是：</p>
-<p>$$<br>\text{Cache Hit Rate}_t &#x3D;<br>\frac{\text{Cached Input}_t}{\text{Input}_t}<br>$$</p>
+$$\text{Cache Hit Rate}_t = \frac{\text{Cached Input}_t}{\text{Input}_t}$$
+
 <p>这个指标当然有用，但在 Agent 场景下，每轮新增的工具输出长度差异可能很大。假设上一轮已经处理了 20,000 tokens，这一轮工具调用又读进来一个 5,000 tokens 的文件。即使之前的 20,000 tokens 全部命中，当前请求的缓存命中率也只有 80%。缓存没有断，只是分母变大了。反过来，如果 System Prompt 本身就很长，即使后面一小段历史 reasoning 没有正确回传，整体命中率可能依然很好看。</p>
 <p>为了排查这类问题，我又算了一个比例，暂且叫它前缀保留率：</p>
-<p>$$<br>\text{Prefix Retention}<em>t \approx<br>\frac{\text{Cached Input}<em>t}<br>{\text{Input}</em>{t-1}+\text{Output}</em>{t-1}}<br>$$</p>
+$$\text{Prefix Retention}_t \approx \frac{\text{Cached Input}_t} {\text{Input}_{t-1}+\text{Output}_{t-1}}$$
+
 <p>它主要用来观察上一轮已经处理过的序列，在当前请求中大致保留了多少。</p>
 <p>这次会话中几个比较有代表性的数据：</p>
 <table>
