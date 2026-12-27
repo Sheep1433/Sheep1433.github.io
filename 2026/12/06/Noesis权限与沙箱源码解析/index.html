@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: dark)"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/favicon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"sheep1433.github.io","root":"/","images":"/images","scheme":"Gemini","darkmode":true,"version":"8.27.0","exturl":false,"sidebar":{"position":"right","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"atom-one-light","dark":"atom-one-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac"},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":false,"prism":false,"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="沿一次 bash 调用分析工具审批、macOS 与 Linux 沙箱、异常处理和会话恢复。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Agent 能执行命令之后，谁来限制这条命令">
+<meta property="og:url" content="https://sheep1433.github.io/2026/12/06/Noesis%E6%9D%83%E9%99%90%E4%B8%8E%E6%B2%99%E7%AE%B1%E6%BA%90%E7%A0%81%E8%A7%A3%E6%9E%90/index.html">
+<meta property="og:site_name" content="浪迹天涯">
+<meta property="og:description" content="沿一次 bash 调用分析工具审批、macOS 与 Linux 沙箱、异常处理和会话恢复。">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-06T04:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-07T03:28:35.970Z">
+<meta property="article:author" content="Sheep">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="权限">
+<meta property="article:tag" content="沙箱">
+<meta property="article:tag" content="Noesis">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://sheep1433.github.io/2026/12/06/Noesis%E6%9D%83%E9%99%90%E4%B8%8E%E6%B2%99%E7%AE%B1%E6%BA%90%E7%A0%81%E8%A7%A3%E6%9E%90/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://sheep1433.github.io/2026/12/06/Noesis%E6%9D%83%E9%99%90%E4%B8%8E%E6%B2%99%E7%AE%B1%E6%BA%90%E7%A0%81%E8%A7%A3%E6%9E%90/","path":"2026/12/06/Noesis权限与沙箱源码解析/","title":"Agent 能执行命令之后，谁来限制这条命令"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>Agent 能执行命令之后，谁来限制这条命令 | 浪迹天涯</title>
+  
+
+
+
+
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  
+
+  <script class="next-config" data-name="mermaid" type="application/json">{"enable":true,"theme":{"light":"default","dark":"dark"},"js":{"url":"https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.10.1/mermaid.min.js","integrity":"sha256-BmQmdWDS8X2OTbrwELWK366LV6escyWhHHe0XCTU/Hk="}}</script>
+  <script src="/js/third-party/tags/mermaid.js" defer></script>
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">浪迹天涯</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Agent 应用开发与个人知识沉淀</p>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-首页"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-分类"><a href="/categories" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-归档"><a href="/archives" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-标签"><a href="/tags" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-关于"><a href="/about" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li>
+  </ul>
+</nav>
+
+
+
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%AE%A1%E6%89%B9%E5%9B%9E%E7%AD%94%E7%94%A8%E6%88%B7%E6%84%8F%E5%9B%BE%EF%BC%8Cbash-%E7%AD%89%E7%BA%A7%E5%8F%96%E5%86%B3%E4%BA%8E%E8%BF%9B%E7%A8%8B%E8%BE%B9%E7%95%8C"><span class="nav-number">1.</span> <span class="nav-text">审批回答用户意图，bash 等级取决于进程边界</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%9D%83%E9%99%90%E6%A1%A3%E4%BD%8D%E5%86%B3%E5%AE%9A%E5%AE%A1%E6%89%B9%E5%8A%A8%E4%BD%9C%EF%BC%8C%E6%8B%92%E7%BB%9D%E5%8E%9F%E5%9B%A0%E5%8D%95%E7%8B%AC%E4%BF%9D%E7%95%99"><span class="nav-number">2.</span> <span class="nav-text">权限档位决定审批动作，拒绝原因单独保留</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%AE%A1%E6%89%B9%E7%AD%89%E5%BE%85%E5%92%8C%E9%87%8D%E5%90%AF%E6%81%A2%E5%A4%8D%E5%85%B1%E7%94%A8%E5%90%8C%E4%B8%80%E5%A5%97%E6%9D%83%E9%99%90%E5%88%A4%E6%96%AD"><span class="nav-number">3.</span> <span class="nav-text">审批等待和重启恢复共用同一套权限判断</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E9%87%8D%E5%90%AF%E5%90%8E%E5%85%88%E9%87%8D%E6%96%B0%E5%88%A4%E5%AE%9A%EF%BC%8C%E5%86%8D%E5%86%B3%E5%AE%9A%E6%98%AF%E5%90%A6%E9%87%8D%E6%94%BE"><span class="nav-number">3.1.</span> <span class="nav-text">重启后先重新判定，再决定是否重放</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%B7%A5%E4%BD%9C%E7%9B%AE%E5%BD%95%E9%99%90%E5%88%B6%E4%B8%8D%E4%BA%86%E4%B8%BB%E6%9C%BA%E8%BF%9B%E7%A8%8B"><span class="nav-number">4.</span> <span class="nav-text">工作目录限制不了主机进程</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#macOS%EF%BC%9ASeatbelt-%E7%AD%96%E7%95%A5%E6%80%8E%E6%A0%B7%E9%99%90%E5%88%B6%E5%91%BD%E4%BB%A4"><span class="nav-number">5.</span> <span class="nav-text">macOS：Seatbelt 策略怎样限制命令</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#Linux%EF%BC%9A%E5%85%88%E6%9E%84%E9%80%A0%E8%BF%9B%E7%A8%8B%E7%9C%8B%E5%88%B0%E7%9A%84%E6%96%87%E4%BB%B6%E7%B3%BB%E7%BB%9F"><span class="nav-number">6.</span> <span class="nav-text">Linux：先构造进程看到的文件系统</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%BB%98%E8%AE%A4%E9%85%8D%E7%BD%AE%E3%80%81%E6%98%BE%E5%BC%8F%E9%85%8D%E7%BD%AE%E5%92%8C%E6%81%A2%E5%A4%8D%E7%AB%AF%E5%B9%B3%E5%8F%B0"><span class="nav-number">7.</span> <span class="nav-text">默认配置、显式配置和恢复端平台</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%AD%90%E8%BF%9B%E7%A8%8B%E5%90%AF%E5%8A%A8%E5%A4%B1%E8%B4%A5%E5%92%8C%E5%91%BD%E4%BB%A4%E5%A4%B1%E8%B4%A5%E4%B8%8D%E6%98%AF%E4%B8%80%E5%9B%9E%E4%BA%8B"><span class="nav-number">8.</span> <span class="nav-text">子进程启动失败和命令失败不是一回事</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E9%98%85%E8%AF%BB%E4%BB%A3%E7%A0%81%E6%97%B6%E4%BB%8E%E5%93%AA%E4%B8%80%E5%A4%84%E7%BB%A7%E7%BB%AD"><span class="nav-number">8.1.</span> <span class="nav-text">阅读代码时从哪一处继续</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%8F%82%E8%80%83%E8%B5%84%E6%96%99"><span class="nav-number">8.2.</span> <span class="nav-text">参考资料</span></a></li></ol></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="Sheep"
+      src="https://github.com/Sheep1433.png">
+  <p class="site-author-name" itemprop="name">Sheep</p>
+  <div class="site-description" itemprop="description">Agent 应用开发、后端技术、个人知识沉淀的技术博客</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">11</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">4</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">33</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/Sheep1433" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;Sheep1433" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:hnzzq123@gmail.com" title="Email → mailto:hnzzq123@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>Email</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://sheep1433.github.io/2026/12/06/Noesis%E6%9D%83%E9%99%90%E4%B8%8E%E6%B2%99%E7%AE%B1%E6%BA%90%E7%A0%81%E8%A7%A3%E6%9E%90/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="https://github.com/Sheep1433.png">
+      <meta itemprop="name" content="Sheep">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="浪迹天涯">
+      <meta itemprop="description" content="Agent 应用开发、后端技术、个人知识沉淀的技术博客">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="Agent 能执行命令之后，谁来限制这条命令 | 浪迹天涯">
+      <meta itemprop="description" content="沿一次 bash 调用分析工具审批、macOS 与 Linux 沙箱、异常处理和会话恢复。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          Agent 能执行命令之后，谁来限制这条命令
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-06 12:00:00" itemprop="dateCreated datePublished" datetime="2026-12-06T12:00:00+08:00">2026-12-06</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-07 11:28:35" itemprop="dateModified" datetime="2026-12-07T11:28:35+08:00">2026-12-07</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/Agent-%E5%B7%A5%E7%A8%8B/" itemprop="url" rel="index"><span itemprop="name">Agent 工程</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="far fa-eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>9.5k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>34 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">沿一次 bash 调用分析工具审批、macOS 与 Linux 沙箱、异常处理和会话恢复。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>模型返回了一条 <code>bash</code> 调用：<code>npm install</code>。用户看到的是一张等待批准的卡片。卡片上只有命令和说明，背后有两道控制：Noesis 在自己的进程里决定是否启动工具，操作系统在子进程运行时决定哪些访问能够成功。</p>
+<p>用户点击批准之后，命令开始运行，但安装脚本写入工作区外的文件仍然可能失败。换一个会话配置，命令无需审批，却仍然受到目录限制。再换成没有沙箱的主机执行，工作目录虽然不变，进程能访问的资源却完全不同。</p>
+<p>这些差异都能在 Noesis v2 的源码中找到。本文从一次调用出发，跟到审批记录、子进程启动和崩溃恢复，再分别说明 macOS 与 Linux 如何限制进程访问。</p>
+<blockquote>
+<p>本文按 2026 年 12 月 7 日的工作区代码更新，其中包含尚未提交的改动。Linux bwrap 的新隔离参数尚未在真实 Linux 环境验证，文中描述的是代码配置，不代表实机验证结果。</p>
+</blockquote>
+<span id="more"></span>
+
+<pre>
+<code class="mermaid">
+
+sequenceDiagram
+    participant M as 模型
+    participant R as ToolRunner
+    participant J as 会话日志
+    participant U as 用户
+    participant B as BashTool
+    participant O as 操作系统
+    M-&gt;&gt;R: bash(command, description)
+    R-&gt;&gt;R: 校验参数、计算审批决定
+    R-&gt;&gt;J: 写入 pending 审批
+    R-&gt;&gt;U: 发送审批请求
+    U-&gt;&gt;R: 批准
+    R-&gt;&gt;J: 写入审批结果
+    R-&gt;&gt;B: 执行工具
+    B-&gt;&gt;O: 沙箱包装后的命令
+    O--&gt;&gt;B: 输出与退出状态
+    B--&gt;&gt;M: 工具结果进入后续上下文
+</code>
+</pre>
+
+<p>这张图画的是 Noesis「变更前确认」档位的一条审批路径。其他档位可能直接执行或拒绝；没有日志时也不会出现图中的日志写入。</p>
+<h2 id="审批回答用户意图，bash-等级取决于进程边界"><a href="#审批回答用户意图，bash-等级取决于进程边界" class="headerlink" title="审批回答用户意图，bash 等级取决于进程边界"></a>审批回答用户意图，bash 等级取决于进程边界</h2><p>让模型操作本地开发环境，至少有两类风险。第一类是模型发起了用户并不想要的操作：删除工作区内容、运行安装脚本、调用外部服务。第二类是即使命令本身符合用户意图，它执行的程序也可能接触超出任务范围的文件，或在网络上发送数据。</p>
+<p>审批处理第一类问题的一部分。系统把工具调用的信息交给用户，由用户决定这一次是否继续。审批的前提是用户能理解命令及其潜在后果，但一个 <code>npm install</code> 后面可能还有包管理器和依赖脚本，卡片上的文字并不能完整展开它们的行为。</p>
+<p>沙箱约束第二类问题中的资源访问。它不依赖模型是否承诺遵守规则，而是在进程运行时由操作系统检查文件和网络操作。约束的有效范围取决于实际配置：允许读取哪些位置、写入哪些目录、是否允许网络、进程能否使用其他系统资源。</p>
+<p>这里还需要区分三种常见手段。提示词可以告诉模型“不要写工作区外”，但它无法阻止进程调用文件系统。工具代码可以在 <code>write</code> 调用里检查目标路径，却管不到一条任意 shell 命令派生出的每个文件操作。操作系统沙箱将限制施加到被包装的进程，才可能覆盖 shell 启动的程序链。审批、应用层检查和系统隔离各自覆盖不同位置。</p>
+<p>Noesis 的具体入口在 <code>packages/noesis-core/src/noesis_agent/tools/</code>。<code>approvals.py</code> 负责决策，<code>tool_exec.py</code> 管审批往返和执行调度，<code>bash.py</code> 中的 <code>BashTool</code> 构造沙箱命令；<code>config.py</code> 负责选择后端。接下来沿着调用顺序看。</p>
+<p>模型调用工具时先经过工具查找和参数校验。bash 的 <code>description</code> 和 <code>command</code> 为必填字段；参数不符合工具声明时，系统没有必要向用户展示一条无法执行的审批请求。前置扩展若改写参数，调用链还需要针对改写后的内容校验。</p>
+<p>进入授权阶段，<code>ToolRunner._authorize_tool_call</code> 向工具询问这次调用的等级。<code>BashTool.approval_level</code> 不读命令字符串，只看执行后端：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">bash_level</span>(<span class="params">sandbox: <span class="built_in">str</span></span>) -&gt; ApprovalLevel:</span><br><span class="line">    <span class="keyword">return</span> <span class="string">&quot;confirm&quot;</span> <span class="keyword">if</span> sandbox <span class="keyword">in</span> &#123;<span class="string">&quot;seatbelt&quot;</span>, <span class="string">&quot;bwrap&quot;</span>&#125; <span class="keyword">else</span> <span class="string">&quot;dangerous&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p>这段代码来自 <code>tools/approvals.py</code>。<code>confirm</code> 表示调用有操作能力；<code>dangerous</code> 用于主机执行等缺少对应进程限制的情况。它们是工具向审批器提供的等级，还不是最终的“批准”或“拒绝”。</p>
+<p>在当前工具中，<code>dangerous</code> 不只指 MCP：MCP 调用固定使用这个等级；Bash 在 <code>host</code> 或未知后端上也会被分为 <code>dangerous</code>；没有声明有效等级的工具同样会按 <code>dangerous</code> 处理。反过来，Seatbelt&#x2F;bwrap 下的 Bash 一律是 <code>confirm</code>，不会根据命令文本判断 <code>ls</code> 安全、<code>rm</code> 危险。文件写入与编辑工具声明为 <code>confirm</code>，读取和搜索工具声明为 <code>safe</code>。</p>
+<p>为什么 <code>ls</code> 和 <code>rm -rf</code> 得到相同等级？shell 语法可以把行为藏在变量、脚本、管道、函数和其他程序调用后面。试图通过一张命令关键词名单证明安全，很容易遗漏间接执行。Noesis 在这里选择按进程实际所在的边界分级，命令语义留给用户审批和运行时限制处理。</p>
+<p>这个设计也有代价。主机模式下，<code>ls</code> 同样被视为 <code>dangerous</code>，可能给用户带来不必要的询问。而有沙箱时，一个破坏工作区的命令仍然可以在已授权的工作区内造成破坏：沙箱允许写工作区，就不能指望它识别用户是否愿意删除项目文件。</p>
+<h2 id="权限档位决定审批动作，拒绝原因单独保留"><a href="#权限档位决定审批动作，拒绝原因单独保留" class="headerlink" title="权限档位决定审批动作，拒绝原因单独保留"></a>权限档位决定审批动作，拒绝原因单独保留</h2><p>Noesis 界面显示「计划模式」「变更前确认」「自主模式」「完全访问」；后端用 <code>permission_mode</code> 和四个内部值描述这些档位：<code>plan_only</code>、<code>ask_before_changes</code>、<code>sandboxed_auto</code>、<code>full_access</code>。</p>
+<p>Codex 把两个问题分开配置：<code>sandbox_mode</code> 规定进程能访问哪些文件和网络，常见值是 <code>read-only</code>、<code>workspace-write</code>、<code>danger-full-access</code>；<code>approval_policy</code> 规定需要额外权限时是否暂停询问，常见值是 <code>on-request</code>、<code>never</code>，配置还支持 <code>granular</code>。<code>workspace-write + on-request</code> 允许沙箱内的日常命令直接执行，越界时请求批准。改成 <code>never</code> 只关闭审批弹窗，不能扩大沙箱。Codex 的完全访问组合是 <code>danger-full-access + never</code>。<a target="_blank" rel="noopener" href="https://developers.openai.com/codex/sandboxing">Codex 官方沙箱说明</a> · <a target="_blank" rel="noopener" href="https://developers.openai.com/codex/config-reference">配置参考</a></p>
+<p>Noesis 没有单独的 <code>approval_policy</code>。<code>permission_mode</code> 决定工具审批规则，也参与默认沙箱派生；实际后端保存在单独的 <code>sandbox</code> 字段，显式设置通常优先。<code>full_access</code> 的意思是无沙箱访问：它派生为 <code>host</code>，配置也会拒绝 <code>full_access + seatbelt/bwrap</code>。想要在沙箱内自动执行普通写操作，应使用 <code>sandboxed_auto</code>。</p>
+<p>两种设计各有取舍。Codex 可以独立组合沙箱范围和审批策略；Noesis 把常用审批行为放进权限档位，配置少一些，但档位名无法单独说明实际隔离范围。需要特别注意：<code>full_access</code> 明确派生为 <code>host</code>，表示不使用 Seatbelt 或 bwrap。<code>sandboxed_auto</code> 才是期望使用系统沙箱的档位；若当前平台无法启动沙箱，它会退回 <code>host</code>，Bash 随之按 <code>dangerous</code> 处理，在有审批通道时询问、没有时拒绝。因此这条回退不会把危险 Bash 静默放行，但也不能保证命令一定运行在沙箱里。设计上值得改进的是让实际后端和回退状态更醒目，并让定时任务明确选择“等待人工审批”还是“无人审批、无法执行就拒绝”。</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+  subgraph Codex[&quot;Codex：沙箱与审批分开设置&quot;]
+    direction TB
+    CS[&quot;sandbox_mode&lt;br&#x2F;&gt;read-only&lt;br&#x2F;&gt;workspace-write&lt;br&#x2F;&gt;danger-full-access&quot;]
+    CP[&quot;approval_policy&lt;br&#x2F;&gt;on-request&lt;br&#x2F;&gt;never&lt;br&#x2F;&gt;granular&quot;]
+    CQ{&quot;操作需要越过沙箱吗？&quot;}
+    CS --&gt; CQ
+    CP --&gt; CQ
+    CQ --&gt;|否| CR[&quot;在沙箱内执行&lt;br&#x2F;&gt;仍受系统边界限制&quot;]
+    CQ --&gt;|是，on-request| CA[&quot;暂停并请求批准&quot;]
+    CQ --&gt;|是，never| CD[&quot;不弹审批&lt;br&#x2F;&gt;越界操作仍被阻止&quot;]
+  end
+
+  subgraph Noesis[&quot;Noesis：权限档位与沙箱后端共同判定&quot;]
+    direction TB
+    NM[&quot;permission_mode&lt;br&#x2F;&gt;审批规则 + 默认沙箱&quot;]
+    NB[&quot;sandbox 后端&lt;br&#x2F;&gt;seatbelt &#x2F; bwrap &#x2F; host&quot;]
+    NL[&quot;工具等级&lt;br&#x2F;&gt;safe &#x2F; confirm &#x2F; dangerous&quot;]
+    NC[&quot;can_approve&lt;br&#x2F;&gt;是否有审批通道&quot;]
+    ND{&quot;决策动作&quot;}
+    NM -. &quot;未显式配置时派生&quot; .-&gt; NB
+    NM --&gt; ND
+    NB --&gt; ND
+    NL --&gt; ND
+    NC --&gt; ND
+    ND --&gt;|execute| NE[&quot;执行工具&lt;br&#x2F;&gt;操作仍受后端限制&quot;]
+    ND --&gt;|ask| NA[&quot;请求审批&quot;]
+    ND --&gt;|deny| NX[&quot;拒绝&lt;br&#x2F;&gt;原因单独记录&quot;]
+  end
+</code>
+</pre>
+
+<p>图中 Codex 只画常见的 <code>on-request</code> 与 <code>never</code>；配置还支持按提示类别拆分的 <code>granular</code> 策略。</p>
+<p><code>resolve_approval_decision</code> 返回 <code>ApprovalDecision</code>。<code>action</code> 只有 <code>execute</code>、<code>ask</code>、<code>deny</code> 三种；拒绝时再带一个 <code>reason</code>，供执行层生成错误提示和错误码。</p>
+<p>工具等级是工具为单次调用声明的分类，不是权限档位。<code>safe</code> 通常不走普通审批；<code>confirm</code> 和 <code>dangerous</code> 会结合权限档位、沙箱状态和审批通道再判断。</p>
+<p>表格里的“有沙箱”指会话后端是 <code>seatbelt</code> 或 <code>bwrap</code>。这是会话级状态，不代表所有工具都在该沙箱进程里运行。</p>
+<table>
+<thead>
+<tr>
+<th>界面名称</th>
+<th><code>permission_mode</code></th>
+<th><code>safe</code></th>
+<th><code>confirm</code></th>
+<th><code>dangerous</code>：有沙箱</th>
+<th><code>dangerous</code>：无沙箱</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>计划模式</td>
+<td><code>plan_only</code></td>
+<td><code>execute</code></td>
+<td><code>deny</code>（<code>plan_only</code>）</td>
+<td><code>deny</code>（<code>plan_only</code>）</td>
+<td><code>deny</code>（<code>plan_only</code>）</td>
+</tr>
+<tr>
+<td>变更前确认</td>
+<td><code>ask_before_changes</code></td>
+<td><code>execute</code></td>
+<td><code>ask</code></td>
+<td><code>ask</code></td>
+<td><code>ask</code></td>
+</tr>
+<tr>
+<td>自主模式</td>
+<td><code>sandboxed_auto</code></td>
+<td><code>execute</code></td>
+<td><code>execute</code></td>
+<td><code>deny</code>（<code>outside_sandbox</code>）</td>
+<td><code>ask</code></td>
+</tr>
+<tr>
+<td>完全访问</td>
+<td><code>full_access</code></td>
+<td><code>execute</code></td>
+<td><code>execute</code></td>
+<td>不可达：该档固定为 <code>host</code></td>
+<td><code>execute</code></td>
+</tr>
+</tbody></table>
+<p>拒绝原因 <code>plan_only</code> 和 <code>outside_sandbox</code> 对应 <code>PERMISSION_DENIED</code>；<code>approval_unavailable</code> 对应 <code>APPROVAL_UNAVAILABLE</code>。Noesis 拒绝创建 <code>full_access + seatbelt/bwrap</code> 会话，所以表中这个格子是“不可达”，不是漏了决策分支。</p>
+<p><code>execute</code> 只表示授权层允许启动工具；进程实际能否读写文件或访问网络，还要通过沙箱和操作系统的检查。</p>
+<p>表格不包含 <code>must_ask</code> 例外：带此标记的工具无论处于哪个档位，有审批通道时都返回 <code>ask</code>。如果工具调用本来会进入 <code>ask</code>，但当前没有审批通道，动作就变成 <code>deny</code>，原因是 <code>approval_unavailable</code>。未知档位按 <code>ask_before_changes</code> 处理，未知工具等级按 <code>dangerous</code> 处理。</p>
+<p><code>ask</code> 只表示要等用户做一次决定。批准后，工具仍在原会话的沙箱设置下运行，不会因此切到 <code>host</code>。例如 <code>ask_before_changes + seatbelt</code> 与 <code>sandboxed_auto + seatbelt</code> 的命令都经过 Seatbelt 包装；区别是前者先等批准，后者对 <code>confirm</code> 直接执行。</p>
+<p>矩阵里的等级来自工具声明，但 Bash 和 MCP 的等级来源不同：Bash 根据会话的沙箱后端定级，MCP 自身一律是 <code>dangerous</code>。所以一个 <code>sandboxed_auto + seatbelt</code> 会话里，受 Seatbelt 包装的 Bash 可按 <code>confirm</code> 直接执行，MCP 仍按 <code>dangerous</code> 拒绝；这不表示 MCP 服务也在 Seatbelt 进程边界里。</p>
+<p>将来增加沙箱后端时，不能只把它加入等级表；还要实现真实的命令包装和配置校验。缺少包装的后端若被当作沙箱，<code>confirm</code> 就会和进程实际拥有的能力不符。</p>
+<h2 id="审批等待和重启恢复共用同一套权限判断"><a href="#审批等待和重启恢复共用同一套权限判断" class="headerlink" title="审批等待和重启恢复共用同一套权限判断"></a>审批等待和重启恢复共用同一套权限判断</h2><p>需要用户确认时，<code>_approval_roundtrip</code> 生成 <code>approval_id</code>，在当前回合的 <code>pending_approvals</code> 中保存一个等待结果的 Future。它在日志可用时先追加 <code>approval</code> 记录，再发送 <code>ApprovalRequested</code> 事件。记录包含审批编号、工具调用编号、工具名、参数以及请求标识。</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line">approval_id = uuid.uuid4().<span class="built_in">hex</span>[:<span class="number">12</span>]</span><br><span class="line">fut = asyncio.get_running_loop().create_future()</span><br><span class="line"><span class="variable language_">self</span>.core._active.pending_approvals[approval_id] = fut</span><br><span class="line"><span class="keyword">if</span> <span class="variable language_">self</span>.core.journal <span class="keyword">is</span> <span class="keyword">not</span> <span class="literal">None</span>:</span><br><span class="line">    <span class="variable language_">self</span>.core.journal.append_record(<span class="string">&quot;approval&quot;</span>, &#123;</span><br><span class="line">        <span class="string">&quot;approval_id&quot;</span>: approval_id,</span><br><span class="line">        <span class="string">&quot;tool_call_id&quot;</span>: tc.tool_call_id,</span><br><span class="line">        <span class="string">&quot;name&quot;</span>: tc.name,</span><br><span class="line">        <span class="string">&quot;params&quot;</span>: tc.params,</span><br><span class="line">        <span class="comment"># 其余请求标识与 pending 状态省略</span></span><br><span class="line">    &#125;)</span><br><span class="line"><span class="keyword">await</span> <span class="variable language_">self</span>.core.emit(ev.ApprovalRequested, ...)</span><br><span class="line">answer = <span class="keyword">await</span> asyncio.wait_for(fut, timeout=timeout_sec)</span><br></pre></td></tr></table></figure>
+
+<p>日志和 Future 的生命周期不同。Future 只存在于当前 Python 进程里，进程退出后无法继续等待；日志中的待审批记录允许恢复逻辑重新找到尚未回答的调用。如果没有配置日志，就不能从这个分支推断相同的持久恢复能力。</p>
+<p>操作摘要由后端生成，前端负责显示。这个选择来自一个具体的维护问题：过去前端按工具名猜卡片类型，还会从调用参数自行拼 edit 差异；这种差异不一定等于工具实际处理的内容，也让前后端各自维护一套展示规则。现在 <code>tool_exec.py</code> 在发出审批事件前调用工具自己的 <code>preview</code> 方法，把结果随待决审批记录保存；工具知道本次操作的语义，前端只按记录渲染。当前 <code>write</code> 和 <code>edit</code> 实现了它，Bash 没有。摘要不是审批机制的必需条件：没有摘要时，系统可以直接展示原始参数；摘要失败也会退回原始参数。它的用途是让文件写入审批卡更易判断，例如显示新建还是覆盖，以及待写内容。</p>
+<p>这项摘要不会执行写入，但 <code>write.preview</code> 会查看已有目标以计算大小和行数；真正的目录白名单检查在后续 <code>execute</code> 中进行。因此审批卡出现前可能已经发生一次目标文件读取。它只把旧、新行数和待写入内容片段放进摘要；<code>edit.preview</code> 展示的是调用参数里的 <code>old_text</code> 与 <code>new_text</code> 片段，不会为摘要再次读取目标文件。从实现边界看，<code>write.preview</code> 的读取也应遵守与正式写入相同的目录检查，或对目录外目标只显示不读取文件的通用提示。</p>
+<p>普通交互会话的审批默认没有固定超时：核心会一直等到用户决定或回合被停止。<code>ask_user</code> 也走同一条审批事件往返，只是标记为必须询问，用户在回答卡中填写的内容会作为工具答案返回。因此它与审批共用等待上限：普通会话没有固定时限；无人值守回合上限为 30 秒。项目笔记和子代理规格给出了子会话的设计目的：父会话可以处理子代理审批，但子会话最多等 300 秒，避免父回合被无限挂起。当前 <code>approvals.py</code> 定义 <code>SUBAGENT_APPROVAL_TIMEOUT_SEC = 300</code>，<code>noesis_subagents/execution.py</code> 在创建子代理运行时将它传入 <code>approval_timeout_cap</code>；无人值守时还会与 30 秒上限取较小值。这里依据的是当前代码接线，具体场景仍需以运行测试确认。</p>
+<p>定时投递会把回合标记为 <code>unattended</code>，但 Web 会话仍保留审批通道（<code>can_approve=true</code>）。如果运行需要审批，Web 会显示审批卡；用户可以在会话界面批准或拒绝，决定会传回仍在运行的核心。定时回合最多等 30 秒；无人回答就按拒绝处理，返回 <code>APPROVAL_TIMEOUT</code>，工具不会执行。这里的“无人值守”只表示回合由定时任务启动；代码仍允许它等待一个可能在线的用户。</p>
+<p>定时任务新建会话时默认选择 <code>sandboxed_auto</code>：有 Seatbelt&#x2F;bwrap 时，Bash 的 <code>confirm</code> 调用可直接执行，<code>dangerous</code> 调用被拒绝；没有可用沙箱时，后端回退 <code>host</code>，危险 Bash 会发起审批并在无人答复时超时拒绝。没有审批界面的 CLI 无头会话和团队成员，其 <code>can_approve=false</code>；需要询问的调用会立即拒绝。由此可见，当前 Web 定时任务并非“没人审批也能继续执行”：它最多等 30 秒，随后停止这次工具调用。</p>
+<p><code>_resolve_approval</code> 先写 <code>approval_resolved</code> 记录，再尝试发实时事件。源码将记录作为事实来源，并把实时事件发送失败当作旁路故障处理。界面暂时没收到事件，不能让已经记录的批准决定凭空消失。</p>
+<p>批准后执行器重新验证参数并更新并发判断。以 <code>ask_user</code> 为例，它把用户在审批应答里的文本注入参数的 <code>answer</code> 字段；工具最终收到的参数和最初模型给出的参数有区别。规格还规定批准只针对本次调用，后续同名 bash 调用重新经过审批策略。</p>
+<h3 id="重启后先重新判定，再决定是否重放"><a href="#重启后先重新判定，再决定是否重放" class="headerlink" title="重启后先重新判定，再决定是否重放"></a>重启后先重新判定，再决定是否重放</h3><p>用户批准前进程退出，恢复后重新回答审批，代码不能只看这一次回答。<code>recovery.py</code> 先重建工具调用，记录审批结果，再按恢复后的当前策略重新检查。若现在已切到 <code>plan_only</code>，旧的待审批请求不能绕过当前只读规则。</p>
+<p>随后还要判断工具能否重放。<code>BashTool</code> 声明 <code>replay = &quot;never&quot;</code>；恢复待审批调用的代码遇到它，记录 <code>TOOL_REPLAY_SKIPPED</code>，内容说明进程重启后副作用工具不能重放。允许安全重放的工具才进入恢复执行路径。<code>ask_user</code> 则有专门分支，把用户恢复后的回答交给工具形成结果。</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">elif</span> tool.replay == <span class="string">&quot;never&quot;</span>:</span><br><span class="line">    result = failed_tool_result(</span><br><span class="line">        <span class="string">&quot;Skipped (process restart; side-effect tool cannot be replayed): ...&quot;</span>,</span><br><span class="line">        code=<span class="string">&quot;TOOL_REPLAY_SKIPPED&quot;</span>,</span><br><span class="line">        name=<span class="string">&quot;ToolRecoveryError&quot;</span>,</span><br><span class="line">    )</span><br></pre></td></tr></table></figure>
+
+<p>上面省略了实际记录结果的方法和执行元数据。对于副作用工具采用保守重放策略的背景是，其他恢复时序中的外部副作用难以从日志完全推断；这里不表示等待审批的命令已经启动。在另一种时序中，已经开始的命令可能写入文件、发出请求，或让另一个进程继续运行。重复执行一次可能造成第二次操作。</p>
+<p>等待审批时崩溃、批准记录写入后崩溃、进程已经开始但结果尚未落盘，是不同状态。上面的分支只直接说明恢复待审批调用时的处理；其他时序还需要结合会话日志重放和对应的恢复逻辑分析。</p>
+<h2 id="工作目录限制不了主机进程"><a href="#工作目录限制不了主机进程" class="headerlink" title="工作目录限制不了主机进程"></a>工作目录限制不了主机进程</h2><p>审批通过后，<code>BashTool.execute</code> 调用 <code>_wrap(command)</code>。<code>host</code> 后端直接返回原始命令，由后台进程管理器以工作目录启动。工作目录让 <code>./src</code> 这样的相对路径从项目目录解析，但进程仍能使用绝对路径；操作系统是否允许写入由运行用户的权限决定。</p>
+<p>调用顺序是：<code>BashTool.execute</code> 先用 <code>_wrap</code> 生成命令（有沙箱时加上沙箱启动参数），再交给 <code>BG.start</code>；进程管理器随后调用 <code>CommandProcess.start</code>，通过 <code>subprocess_exec</code> 启动 <code>bash -c &lt;命令&gt;</code>。它把会话工作目录设为 <code>cwd</code>，关闭标准输入，并把标准输出和标准错误接到同一条管道。因此操作系统最先启动的是 <code>bash</code>，<code>npm install</code> 是脚本由 Bash 再启动的程序。macOS 和 Linux 还会为这层 Bash 创建新进程会话，以便按进程组停止命令及其子进程。</p>
+<p>当前三个系统的行为并不相同。macOS 有 <code>sandbox-exec</code> 时，<code>_wrap</code> 用 Seatbelt 包装命令；Linux 的 <code>bwrap</code> 探测成功时，用 Bubblewrap 包装命令。两者的外层启动和进程组控制都使用 POSIX 路径。Windows 没有对应的 Noesis 沙箱后端，权限档位会派生为 <code>host</code>；代码仍尝试启动 PATH 中的 <code>bash</code>，不自动改用 PowerShell 或 <code>cmd</code>，也不会提供文件系统沙箱。Windows 停止进程时调用的是子进程句柄的 <code>kill</code>，没有 POSIX 的 <code>killpg</code> 进程组清理。</p>
+<p>这些系统不必使用相同的底层 API，但应对用户提供清楚一致的能力说明：当前 Windows 没有沙箱，Bash 依赖外部安装，停止子进程的保证也不同。若产品要承诺跨平台一致的隔离和取消行为，需要为 Windows 增加对应实现，或在界面明确标为不支持；不能只把同一组档位名称当成行为一致。</p>
+<p>于是 Seatbelt 路径的进程层次大致是：Noesis → 外层 bash → sandbox-exec → 内层 bash → npm 及其子进程。图中的箭头表示谁启动谁，具体外层 shell 是否对末尾命令做进程替换属于 shell 的运行细节；不要依赖进程树一定长成某一种形状。关键约束从 sandbox-exec 启动受限命令的位置开始，启动器和子进程之间必须维持策略。外层 bash 的新会话主要服务于进程控制，不等于文件或网络沙箱。</p>
+<p>这个区别可以用 <code>cd &quot;$WORKDIR&quot; &amp;&amp; ...</code> 来理解。切换目录改变的是相对路径的起点，不会剥夺进程访问用户主目录的能力。一次批准也只决定允许这次主机进程启动，并没有为它附加文件系统隔离。这里的 <code>$WORKDIR</code> 同样是文档占位符。</p>
+<p>文件工具走另一条路径。<code>write</code> 和 <code>edit</code> 的 <code>_BoundsMixin._escape</code> 在非完全访问档位检查目标是否落在工作区或显式添加的额外可写目录内。<code>ensure_within</code> 解析真实路径后，用 <code>relative_to</code> 判断目录归属。这样比字符串前缀更可靠：<code>/work/project-old</code> 不会因为字符串以 <code>/work/project</code> 开头就被当成项目子目录。</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">resolved = path.resolve()</span><br><span class="line"><span class="keyword">for</span> root <span class="keyword">in</span> roots:</span><br><span class="line">    <span class="keyword">try</span>:</span><br><span class="line">        resolved.relative_to(root.resolve())</span><br><span class="line">        <span class="keyword">return</span> <span class="literal">None</span></span><br><span class="line">    <span class="keyword">except</span> ValueError:</span><br><span class="line">        <span class="keyword">continue</span></span><br><span class="line"><span class="keyword">return</span> <span class="string">&quot;Refusing to write outside the allowed directories: ...&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p>这段应用层检查只约束经过 <code>write</code> 和 <code>edit</code> 的写入。在「变更前确认」和「自主模式」中，即使用户批准了文件工具调用，目标仍须位于工作区或额外可写目录内；审批只回答是否允许这次调用，不会扩大目录白名单。「完全访问」档会允许这两个工具写到工作区外。</p>
+<p>Bash 的跨目录写入取决于进程后端。在 Seatbelt&#x2F;bwrap 下，命令只能写工作区、额外可写目录和沙箱开放的临时位置；用户批准不会把其他目录加入可写范围。在 <code>host</code> 下没有这层系统限制：变更前确认档的 Bash 经用户批准后，可以在当前操作系统账户有权限的目录中写入；<code>sandboxed_auto</code> 在这种情况下会把 Bash 视为 <code>dangerous</code> 并要求审批；完全访问档则直接按其权限策略执行。换句话说，<code>ask</code> 决定是否启动命令，沙箱决定命令启动后能写到哪里。</p>
+<p>文件工具的 <code>WorkspaceGuard</code> 另有一个职责：已有文件写入前检查该会话是否读过，以及读取后文件是否改变。它记录修改时间、大小和内容摘要，以会话和真实路径区分。这个守卫解决基于过期内容覆盖的问题，与目录授权是不同判断；也不能据此声称 bash 命令受相同的读后写保护。</p>
+<h2 id="macOS：Seatbelt-策略怎样限制命令"><a href="#macOS：Seatbelt-策略怎样限制命令" class="headerlink" title="macOS：Seatbelt 策略怎样限制命令"></a>macOS：Seatbelt 策略怎样限制命令</h2><p>macOS 后端通过 <code>/usr/bin/sandbox-exec -p</code> 内联传入策略，再启动 <code>bash -c</code>。Noesis 生成的策略以 <code>(deny default)</code> 开头，之后允许创建进程、读取文件、访问必要系统服务，并对选定目录开放写入。</p>
+<figure class="highlight scheme"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">(<span class="name">version</span> <span class="number">1</span>)</span><br><span class="line">(<span class="name">deny</span> default)</span><br><span class="line">(<span class="name">allow</span> process-exec)</span><br><span class="line">(<span class="name">allow</span> process-fork)</span><br><span class="line">(<span class="name">allow</span> file-read*)</span><br><span class="line">(<span class="name">allow</span> file-write* (<span class="name">subpath</span> <span class="string">&quot;/path/to/workdir&quot;</span>))</span><br></pre></td></tr></table></figure>
+
+<p>这是便于阅读的示意，实际策略还包含信号、系统查询、临时目录及其他规则。开启网络时加入 <code>(allow network*)</code>；关闭时不加入。<code>(allow file-read*)</code> 表示策略本身没有把读取限制在工作区。写入受限不等于主机文件不可读；实际读取还要经过 macOS 普通文件权限等检查。如果同时开放网络，也要考虑进程能否把读到的内容发送出去。</p>
+<p>写入规则除了工作区，还包含额外可写根、<code>/tmp</code>、<code>/var/folders</code> 等临时位置以及 <code>/dev/null</code> 的必要写入。代码调用 <code>realpath</code> 处理目录：macOS 的 <code>/tmp</code>、<code>/var</code> 可能经过符号链接，而规则要匹配最终访问的路径。源码注释记录了具体后果：若规则只写表面路径，<code>mktemp</code> 或 Node 使用的临时目录可能被拒绝。</p>
+<p>这条系统规则补上了内置 <code>write</code>&#x2F;<code>edit</code> 工具的边界：工具代码能检查传入的目标路径，Seatbelt 则继续限制包装进程及其子进程发出的文件操作。</p>
+<p>策略直接经 <code>-p</code> 参数传入，而非存放在沙箱可写目录供命令读取。源码注释指出，可写策略文件可能被沙箱内命令修改，从而影响后续使用该文件的命令。临时目录若位于用户主目录内，或者目录范围包含用户主目录，代码也不会把它额外加入可写范围；否则一个看似普通的临时目录放行可能扩大到整个主目录。</p>
+<p>策略不分析命令名。<code>process-exec</code> 允许进程启动子程序，后续进程仍受应用的 Seatbelt 配置约束；文件写入和网络访问分别由对应规则控制。因此，同一条 shell 命令可能成功写入工作区，却因目标目录不在授权范围内而失败。</p>
+<p>Seatbelt 策略还要与宿主文件权限共同作用。策略允许一个操作，不代表操作系统其他权限检查一定允许；策略禁止时，用户批准工具调用也不会把它改成允许。Apple 对其应用沙箱的文档同样提醒，沙箱权限与普通文件权限和其他系统访问控制会共同影响结果；Noesis 使用的是 <code>sandbox-exec</code> 策略，不能把应用沙箱的授权配置直接当成同一套接口。</p>
+<h2 id="Linux：先构造进程看到的文件系统"><a href="#Linux：先构造进程看到的文件系统" class="headerlink" title="Linux：先构造进程看到的文件系统"></a>Linux：先构造进程看到的文件系统</h2><p>Linux 的 Bubblewrap（<code>bwrap</code>）通过挂载命名空间给进程构造一套文件系统视图。命名空间可以理解为进程看到的一组系统资源视图；挂载命名空间决定这组进程看到哪些挂载点及其挂载方式。</p>
+<p>新建挂载命名空间通常从父进程复制初始挂载列表；挂载传播设置可能让部分后续变化跨命名空间传播。命名空间不会复制文件内容，也不会自动决定业务上哪些目录该开放；Bubblewrap 之后通过参数构造自己的视图。</p>
+<p>子进程通常继承父进程所属的命名空间，执行新程序时继续处于该命名空间；有相应权限的进程可能使用系统调用改变部分归属，因此不能把它描述为无条件不可更改。</p>
+<p>Noesis 对 bash 的包装形状如下，实际路径会先解析并做 shell 引号处理：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">bwrap --ro-bind / / --dev /dev --unshare-pid --proc /proc \</span><br><span class="line">  --die-with-parent --tmpfs /tmp --unshare-net \</span><br><span class="line">  --<span class="built_in">bind</span> <span class="string">&quot;<span class="variable">$WORKDIR</span>&quot;</span> <span class="string">&quot;<span class="variable">$WORKDIR</span>&quot;</span> \</span><br><span class="line">  --<span class="built_in">chdir</span> <span class="string">&quot;<span class="variable">$WORKDIR</span>&quot;</span> bash -c <span class="string">&#x27;npm install&#x27;</span></span><br></pre></td></tr></table></figure>
+
+<p>这里的 <code>$WORKDIR</code> 是文档占位符，实际命令使用 Noesis 解析出的工作目录绝对路径，并经过 shell 引号处理。<code>--ro-bind / /</code> 把主机根目录以只读方式映射进视图；<code>--bind &quot;$WORKDIR&quot; &quot;$WORKDIR&quot;</code> 为工作区建立可写映射，额外可写根会追加相同形式的绑定。<code>--tmpfs /tmp</code> 提供临时文件系统，<code>--dev</code> 提供设备入口。<code>--unshare-pid</code> 创建独立的进程编号空间，随后挂载的 <code>/proc</code> 展示该空间中的进程；<code>--die-with-parent</code> 让 Bubblewrap 的生命周期与启动它的父进程关联。这里的 <code>--unshare-net</code> 只在显式关闭终端网络时加入，默认派生配置允许联网。</p>
+<p>只读根映射意味着文件可能仍可读取，并不意味着主机内容不可见。可写工作区又意味着工作区内的文件仍可能被修改或删除。Bubblewrap 官方文档明确指出，它提供构造隔离环境的工具，保护程度由传入的参数决定；仅仅调用 <code>bwrap</code> 无法说明实际边界。</p>
+<p>网络命名空间单独管理网络设备、路由表等资源。Noesis 关闭网络时加入 <code>--unshare-net</code>；启用网络时不加这个参数。</p>
+<p>网络命名空间给进程一份独立的网络设备、地址和路由视图；默认没有沿用宿主的普通网络配置，所以一个依赖宿主路由的 TCP 连接无法照常到达外部。命名空间改变进程所见资源，并不负责替调用方判断哪些连接是安全的。文件只读和网络隔离互不自动推出：即使不能写主机文件，允许读取敏感数据并开放网络仍可能产生数据外传风险。</p>
+<p>网络命名空间也不自动屏蔽所有进程间通信。如果文件系统中仍可访问某个路径型 Unix 域套接字，进程可能通过它与宿主服务通信。Bubblewrap 上游特别提醒，暴露 D-Bus 套接字可能间接开放宿主能力；这是一项需要按实际挂载、文件权限和服务授权检查的边界，并非这里已经验证了 Noesis 存在可利用漏洞。上游还讨论了终端输入注入与新会话或系统调用过滤的关系，因此，还需要结合实际运行环境检查进程能接触到哪些宿主资源。</p>
+<p>Linux 上有 <code>bwrap</code> 文件也不保证能用。<code>bwrap_available</code> 通过 <code>shutil.which</code> 查找可执行文件，再用只读根、设备、独立进程编号空间和 <code>/proc</code> 等基础参数试运行 <code>true</code>，超时为两秒；返回码为零才认定可用。基础参数 <code>BWRAP_BASE_ARGS</code> 同时用于探测和实际命令，避免探测时没申请进程隔离、正式执行时才发现环境不支持。结果缓存，避免每次组装工具都启动探测进程。试运行失败后自动派生可以回到 <code>host</code>，此时 bash 的审批等级也随之变为 <code>dangerous</code>。探测没有覆盖所有实际运行参数，例如额外可写目录和可选的网络命名空间；正式命令仍可能启动失败。</p>
+<p>这次调整的依据来自对 dsh 的对照。dsh 记录过一种风险：若受限进程能看到宿主进程，且系统权限允许它跟随 <code>/proc/&lt;进程号&gt;/root</code>、<code>fd</code> 等特殊路径，就可能进入宿主进程的挂载视图，绕过原有的写入限制。dsh 的 bwrap 配置因此使用独立进程编号空间。Noesis 现在也加入了对应参数；这里没有在 Noesis 上实际复现该越界，修正效果同样尚未在真实 Linux 上验证。</p>
+<h2 id="默认配置、显式配置和恢复端平台"><a href="#默认配置、显式配置和恢复端平台" class="headerlink" title="默认配置、显式配置和恢复端平台"></a>默认配置、显式配置和恢复端平台</h2><p><code>SessionConfig.finalize_sandbox</code> 将空后端派生为当前平台可用的后端：macOS 在系统工具存在时使用 <code>seatbelt</code>，Linux 在 <code>bwrap</code> 试运行成功时使用 <code>bwrap</code>，否则使用 <code>host</code>；<code>full_access</code> 派生为 <code>host</code>。用户明确指定的后端优先保留，完全访问档与显式非主机沙箱的组合受配置校验限制。</p>
+<p>默认派生的沙箱启用网络。配置源码给出的理由是开发场景需要 <code>npm install</code>、<code>git push</code> 等命令。用户显式关闭网络后，<code>sandbox_network_explicit</code> 记录这个选择，后续切换档位或派生不会覆盖它。终端断网只约束受沙箱包装的 Bash 进程；网页搜索、网页抓取和浏览器不经过这层包装，模型服务也有自己的网络连接。不能把这个开关描述成整个会话都无法外发数据。</p>
+<p>对照 dsh 时，我们原本考虑将 Bash 默认断网并增加全局读取围栏；dsh 的文件沙箱本身不提供这两项限制，而 Noesis 的日常开发也依赖联网。当前选择保留默认联网和可选断网，优先核查已经承诺的写入边界。这个选择保留了实际风险：在自主模式下，可读的敏感文件可能被命令读取并通过网络发送。界面现在明确说明了工作区外可读和终端默认联网。</p>
+<p>会话恢复时还面临来源问题。macOS 上自动派生的 <code>seatbelt</code> 被保存后，如果会话在 Linux 上恢复，直接把旧机器的推导结果视作当前设置会得到错误的平台选择。<code>sandbox_explicit</code> 用于区分用户明确指定和系统自动派生。<code>restore_sandbox</code> 恢复相关标记，再调用 <code>finalize_sandbox</code>；显式网络选择也有自己的标记。</p>
+<p><code>BashTool</code> 构造时持有后端和网络值，审批等级又由这个后端决定。配置更新的具体链路在 <code>noesis_agent/loop/loop.py</code>：<code>_apply_config</code> 先保存更新前的公开配置，调用 <code>apply_updates</code>，再比较更新前后的有效值。后端、网络或额外可写根变化时，它调用 <code>mark_toolset_dirty</code>；<code>mode</code> 和工具列表变化也会触发标记。审批策略本身在每次调用时读取，所以单独改变策略并不必然重建，但由策略变化派生出的沙箱变化仍会触发重建。</p>
+<p><code>mark_toolset_dirty</code> 增加代数并设置标记。下一次 <code>_drive_turn</code> 在真正启动回合前调用 <code>rebuild_toolset_if_dirty</code>；它持有重建锁，调用宿主注入的 <code>toolset_rebuilder</code>。Web 在会话注册时注入 <code>handle.rebuild_tooling</code>，CLI 在 wiring 中注入 <code>rebuild_tooling</code>。如果重建期间又有一次配置变化，代数不一致，循环会再次处理，直到本次重建追上最新代数。</p>
+<p>如果宿主没有提供回调，或回调抛异常，系统发出 <code>toolset_rebuild</code> 阶段的故障；异常分支恢复旧的工具集、钩子和扩展，并返回失败。<code>_drive_turn</code> 因此不启动新回合。旧对象仍保留在内存，却不能借新回合悄悄继续使用旧沙箱执行。这条机制针对新回合；已有正在运行的进程如何结束，要看进程本身的生命周期，不能假定改配置就会实时更改它的内核隔离规则。</p>
+<h2 id="子进程启动失败和命令失败不是一回事"><a href="#子进程启动失败和命令失败不是一回事" class="headerlink" title="子进程启动失败和命令失败不是一回事"></a>子进程启动失败和命令失败不是一回事</h2><p><code>BG.start</code> 之前，<code>BashTool.execute</code> 还要解析超时参数。非正数或非有限数返回参数错误；超出上限会被压到 600 秒。前台默认等待 120 秒。如果会话支持后台任务，前台等待到期的长命令可能被转为后台任务，用户收到任务编号；这和直接杀死进程不是同一种结果。</p>
+<p><code>_wrap</code>、参数转换或进程创建抛出 <code>OSError</code>、<code>RuntimeError</code>、<code>ValueError</code> 或 <code>TypeError</code> 时，工具返回 <code>Failed to spawn subprocess</code>。不过 Noesis 实际启动的是外层 <code>bash -c</code>：如果外层 bash 本身启动成功，而其中执行的 <code>bwrap</code> 命令找不到，错误可能表现为 bash 的非零退出，而非 Python 创建子进程时抛出的异常。判断发生在哪一层，必须结合输出和退出状态。</p>
+<p>进程已经开始后，<code>CommandProcess</code> 等待退出并收集合并后的输出。非零退出被包装为 <code>PROCESS_EXIT_NONZERO</code>，超时路径使用 <code>TOOL_TIMEOUT</code>；取消时，代码请求停止后台进程并等待清理。失败或超时时，<code>sandbox_execution_context</code> 可以附上后端、网络和可写目录，但它明确提示这些配置不能证明沙箱导致了失败。比如 <code>npm install</code> 的脚本本身返回非零、依赖服务器不可达、文件写入被拒，外层都可能看到失败；应先看原始输出，再用已知配置缩小原因。<br>如果前台等待结束时命令被转入后台，后续还要用任务编号查看它；等待超时本身不能证明进程已经退出。</p>
+<p>排查时先区分“外层进程没启动”和“命令启动后返回非零”。前者没有 shell 执行结果，后者有退出码和命令输出；只看界面上的失败状态无法定位到这两层。</p>
+<h3 id="阅读代码时从哪一处继续"><a href="#阅读代码时从哪一处继续" class="headerlink" title="阅读代码时从哪一处继续"></a>阅读代码时从哪一处继续</h3><p>沿一次 bash 调用继续读，可从 <code>tools/approvals.py</code> 的 <code>bash_level</code> 和 <code>resolve_approval_decision</code> 出发，接着进入 <code>tools/tool_exec.py</code> 的 <code>_authorize_tool_call</code>、<code>_approval_roundtrip</code>，再看 <code>tools/bash.py</code> 的 <code>BashTool._wrap</code> 和 <code>_seatbelt_policy</code>。配置派生在 <code>config.py</code>，恢复审批的再判断在 <code>recovery.py</code>。这些源码锚点对应的预期行为写在 <code>openspec/specs/agent-permissions/spec.md</code>、<code>agent-hitl/spec.md</code> 和 <code>session-persistence/spec.md</code>。</p>
+<p>要自己验证设计目的，可以沿两条短链读，而不是先背结论：</p>
+<ol>
+<li><strong>审批卡为什么保存后端摘要</strong>：从 <code>tool_exec.py::_approval_roundtrip</code> 找到 <code>tool.preview(...)</code> 和审批记录写入；再看 <code>file_tools.py</code> 里的 <code>WriteTool.preview</code>、<code>EditTool.preview</code>，最后对照 <code>openspec/specs/agent-hitl/spec.md</code> 的“审批呈现与预览持久化”要求和归档变更 <code>openspec/changes/archive/2026-11-18-tool-result-contract/design.md</code> 的“待执行卡与审批卡”。检查重点是：前端以前猜了什么、后端现在保存了什么、历史审批卡为何能用同一份记录重画。</li>
+<li><strong>子代理审批为什么要有上限</strong>：先看 <code>.agents/notes/2026-11-26-subagent-session-model.md</code> 中“审批进父会话”和“审批超时有界”，再看 <code>openspec/specs/subagents/spec.md</code> 的 300 秒要求，最后追 <code>approvals.py</code> 常量、<code>noesis_subagents/execution.py</code> 的传参和 <code>AgentCore.approval_timeout_sec</code> 对 <code>approval_timeout_cap</code> 的读取。这样可以分别确认设计意图、规格要求和当前代码接线。</li>
+</ol>
+<p>同目录的《Agent 工具设计》写于较早版本，其中 Docker 沙箱、会话级批准和自主档危险调用的描述已与当前代码不一致。权限档位的对照资料：</p>
+<ul>
+<li><a target="_blank" rel="noopener" href="https://github.com/openai/codex/blob/main/codex-rs/utils/cli/src/shared_options.rs">Codex CLI：配置与沙箱选项</a>：CLI 使用 <code>--sandbox</code> 选择沙箱范围，审批策略另行配置。</li>
+<li><a target="_blank" rel="noopener" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/sandbox/sandbox-local/src/profiles.ts">DeepSeek Harness：沙箱实现</a>：bwrap 使用独立进程编号空间；本次对照以本地源码 <code>e8f7b93a</code> 为准。</li>
+<li><a target="_blank" rel="noopener" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/interaction/permission-presets/README.md">DeepSeek Harness：权限预设</a>：预设把沙箱模式和审批策略组合为用户可选档位。</li>
+</ul>
+<h3 id="参考资料"><a href="#参考资料" class="headerlink" title="参考资料"></a>参考资料</h3><ul>
+<li><a target="_blank" rel="noopener" href="https://github.com/containers/bubblewrap/blob/main/README.md">Bubblewrap 官方说明：隔离机制与安全边界</a></li>
+<li><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/network_namespaces.7.html">Linux 网络命名空间手册</a></li>
+<li><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/mount_namespaces.7.html">Linux 挂载命名空间手册</a></li>
+<li><a target="_blank" rel="noopener" href="https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox">Apple：应用沙箱中的文件访问</a></li>
+</ul>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          
+
+<div class="post-copyright">
+<ul>
+  <li class="post-copyright-author">
+      <strong>原作者： </strong>三岁浪迹天涯
+  </li>
+  <li class="post-copyright-link">
+      <strong>本文链接：</strong>
+      <a href="https://sheep1433.github.io/2026/12/06/Noesis%E6%9D%83%E9%99%90%E4%B8%8E%E6%B2%99%E7%AE%B1%E6%BA%90%E7%A0%81%E8%A7%A3%E6%9E%90/" title="Agent 能执行命令之后，谁来限制这条命令">https://sheep1433.github.io/2026/12/06/Noesis权限与沙箱源码解析/</a>
+  </li>
+  <li class="post-copyright-license">
+      <strong>版权声明： </strong>本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" rel="noopener" target="_blank"><i class="fab fa-fw fa-creative-commons"></i>BY-NC-SA</a> 许可协议。转载请注明出处！
+  </li>
+</ul>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+              <a href="/tags/%E6%9D%83%E9%99%90/" rel="tag"># 权限</a>
+              <a href="/tags/%E6%B2%99%E7%AE%B1/" rel="tag"># 沙箱</a>
+              <a href="/tags/Noesis/" rel="tag"># Noesis</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/11/26/%E6%A8%A1%E5%9E%8B%E7%9C%8B%E5%88%B0%E7%9A%84%E5%AF%B9%E8%AF%9D%E5%92%8C%E4%BD%A0%E7%9C%8B%E5%88%B0%E7%9A%84%E4%B8%8D%E4%B8%80%E6%A0%B7/" rel="prev" title="模型看到的对话，和你看到的不一样">
+                  <i class="fa fa-angle-left"></i> 模型看到的对话，和你看到的不一样
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/06/Agent%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1-%E4%B8%80%E6%AC%A1%E8%B0%83%E7%94%A8%E4%BB%8E%E6%A8%A1%E5%9E%8B%E5%88%B0%E8%90%BD%E7%9B%98/" rel="next" title="工具定义只是起点：Noesis 如何控制一次 Agent 调用">
+                  工具定义只是起点：Noesis 如何控制一次 Agent 调用 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 2025 – 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">true</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">57k</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">3:27</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+</body>
+</html>

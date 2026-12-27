@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: dark)"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/favicon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"sheep1433.github.io","root":"/","images":"/images","scheme":"Gemini","darkmode":true,"version":"8.27.0","exturl":false,"sidebar":{"position":"right","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"atom-one-light","dark":"atom-one-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac"},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":false,"prism":false,"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="从四种基础存储模型讲起，说明 Noesis v2 如何用 JSONL 事实源、SQLite 投影和重放，支撑 fork、resume、回退、压缩与崩溃恢复。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="会话不是聊天记录：一条日志如何同时支撑 fork、resume、回退与崩溃恢复">
+<meta property="og:url" content="https://sheep1433.github.io/2026/11/22/%E4%BC%9A%E8%AF%9D%E4%B8%8D%E6%98%AF%E8%81%8A%E5%A4%A9%E8%AE%B0%E5%BD%95/index.html">
+<meta property="og:site_name" content="浪迹天涯">
+<meta property="og:description" content="从四种基础存储模型讲起，说明 Noesis v2 如何用 JSONL 事实源、SQLite 投影和重放，支撑 fork、resume、回退、压缩与崩溃恢复。">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-11-22T15:40:00.000Z">
+<meta property="article:modified_time" content="2026-11-26T12:31:32.453Z">
+<meta property="article:author" content="Sheep">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="会话存储">
+<meta property="article:tag" content="JSONL">
+<meta property="article:tag" content="fork">
+<meta property="article:tag" content="resume">
+<meta property="article:tag" content="崩溃恢复">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://sheep1433.github.io/2026/11/22/%E4%BC%9A%E8%AF%9D%E4%B8%8D%E6%98%AF%E8%81%8A%E5%A4%A9%E8%AE%B0%E5%BD%95/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://sheep1433.github.io/2026/11/22/%E4%BC%9A%E8%AF%9D%E4%B8%8D%E6%98%AF%E8%81%8A%E5%A4%A9%E8%AE%B0%E5%BD%95/","path":"2026/11/22/会话不是聊天记录/","title":"会话不是聊天记录：一条日志如何同时支撑 fork、resume、回退与崩溃恢复"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>会话不是聊天记录：一条日志如何同时支撑 fork、resume、回退与崩溃恢复 | 浪迹天涯</title>
+  
+
+
+
+
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  
+
+  <script class="next-config" data-name="mermaid" type="application/json">{"enable":true,"theme":{"light":"default","dark":"dark"},"js":{"url":"https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.10.1/mermaid.min.js","integrity":"sha256-BmQmdWDS8X2OTbrwELWK366LV6escyWhHHe0XCTU/Hk="}}</script>
+  <script src="/js/third-party/tags/mermaid.js" defer></script>
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">浪迹天涯</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Agent 应用开发与个人知识沉淀</p>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-首页"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-分类"><a href="/categories" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-归档"><a href="/archives" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-标签"><a href="/tags" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-关于"><a href="/about" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li>
+  </ul>
+</nav>
+
+
+
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E3%80%81%E5%9B%9B%E7%A7%8D%E5%9F%BA%E7%A1%80%E6%96%B9%E6%A1%88"><span class="nav-number">1.</span> <span class="nav-text">一、四种基础方案</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-%E7%BA%BF%E6%80%A7%E6%95%B0%E7%BB%84"><span class="nav-number">1.1.</span> <span class="nav-text">1. 线性数组</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-%E4%BA%8B%E4%BB%B6%E6%97%A5%E5%BF%97"><span class="nav-number">1.2.</span> <span class="nav-text">2. 事件日志</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-%E6%A0%91%E5%BD%A2%E6%97%A5%E5%BF%97"><span class="nav-number">1.3.</span> <span class="nav-text">3. 树形日志</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#4-%E7%8A%B6%E6%80%81%E5%BF%AB%E7%85%A7"><span class="nav-number">1.4.</span> <span class="nav-text">4. 状态快照</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E3%80%81%E5%AF%B9%E8%AF%9D%E5%9C%A8-JSONL-%E9%87%8C%EF%BC%8CSQLite-%E5%8F%AA%E6%9C%89%E5%88%97%E8%A1%A8%E5%AD%97%E6%AE%B5"><span class="nav-number">2.</span> <span class="nav-text">二、对话在 JSONL 里，SQLite 只有列表字段</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%96%87%E4%BB%B6%E9%87%8C%E6%9C%89%E4%BB%80%E4%B9%88"><span class="nav-number">2.1.</span> <span class="nav-text">文件里有什么</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%B8%A4%E4%B8%AA%E5%BA%8F%E5%8F%B7"><span class="nav-number">2.2.</span> <span class="nav-text">两个序号</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E6%8A%8A%E5%AF%B9%E8%AF%9D%E7%9B%B4%E6%8E%A5%E6%94%BE-SQLite"><span class="nav-number">2.3.</span> <span class="nav-text">为什么不把对话直接放 SQLite</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%8A%95%E5%BD%B1%E6%80%8E%E4%B9%88%E8%BF%BD%E4%B8%8A%E6%97%A5%E5%BF%97"><span class="nav-number">2.4.</span> <span class="nav-text">投影怎么追上日志</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%90%8C%E4%B8%80%E4%BB%B6%E4%BA%8B%E5%86%99%E4%B8%A4%E9%81%8D"><span class="nav-number">2.5.</span> <span class="nav-text">同一件事写两遍</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E3%80%81fork%EF%BC%9A%E5%A4%8D%E5%88%B6%E5%89%8D-N-%E8%A1%8C"><span class="nav-number">3.</span> <span class="nav-text">三、fork：复制前 N 行</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E5%81%9A%E5%90%8C%E6%96%87%E4%BB%B6%E6%A0%91"><span class="nav-number">3.1.</span> <span class="nav-text">为什么不做同文件树</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E3%80%81resume%EF%BC%9A%E9%87%8D%E6%94%BE%E6%97%A5%E5%BF%97"><span class="nav-number">4.</span> <span class="nav-text">四、resume：重放日志</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%8E%8B%E7%BC%A9%E5%90%8E%E7%9A%84%E4%B8%8A%E4%B8%8B%E6%96%87%E6%80%8E%E4%B9%88%E9%87%8D%E5%BB%BA"><span class="nav-number">4.1.</span> <span class="nav-text">压缩后的上下文怎么重建</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%B4%A9%E6%BA%83%E4%B9%8B%E5%90%8E%EF%BC%9A%E6%8A%8A%E6%B2%A1%E7%BB%93%E6%9D%9F%E7%9A%84%E5%9B%9E%E5%90%88%E6%94%B6%E6%8E%89"><span class="nav-number">4.2.</span> <span class="nav-text">崩溃之后：把没结束的回合收掉</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#resume-%E5%92%8C-fork-%E7%9A%84%E5%88%86%E5%B7%A5"><span class="nav-number">4.3.</span> <span class="nav-text">resume 和 fork 的分工</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#event-%E5%92%8C-entry-%E4%B9%8B%E9%97%B4%E6%9C%89%E7%BC%9D"><span class="nav-number">4.4.</span> <span class="nav-text">event 和 entry 之间有缝</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%94%E3%80%81%E5%8E%8B%E7%BC%A9%EF%BC%9A%E5%86%99%E4%B8%80%E6%9D%A1%E8%AE%B0%E5%BD%95"><span class="nav-number">5.</span> <span class="nav-text">五、压缩：写一条记录</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%AD%E3%80%81%E5%86%99%E5%85%A5%EF%BC%9Aflush%E3%80%81fsync-%E5%92%8C%E4%B8%80%E6%8A%8A%E9%94%81"><span class="nav-number">6.</span> <span class="nav-text">六、写入：flush、fsync 和一把锁</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%83%E3%80%81%E8%BE%B9%E7%95%8C"><span class="nav-number">7.</span> <span class="nav-text">七、边界</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="Sheep"
+      src="https://github.com/Sheep1433.png">
+  <p class="site-author-name" itemprop="name">Sheep</p>
+  <div class="site-description" itemprop="description">Agent 应用开发、后端技术、个人知识沉淀的技术博客</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">11</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">4</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">33</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/Sheep1433" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;Sheep1433" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:hnzzq123@gmail.com" title="Email → mailto:hnzzq123@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>Email</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://sheep1433.github.io/2026/11/22/%E4%BC%9A%E8%AF%9D%E4%B8%8D%E6%98%AF%E8%81%8A%E5%A4%A9%E8%AE%B0%E5%BD%95/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="https://github.com/Sheep1433.png">
+      <meta itemprop="name" content="Sheep">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="浪迹天涯">
+      <meta itemprop="description" content="Agent 应用开发、后端技术、个人知识沉淀的技术博客">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="会话不是聊天记录：一条日志如何同时支撑 fork、resume、回退与崩溃恢复 | 浪迹天涯">
+      <meta itemprop="description" content="从四种基础存储模型讲起，说明 Noesis v2 如何用 JSONL 事实源、SQLite 投影和重放，支撑 fork、resume、回退、压缩与崩溃恢复。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          会话不是聊天记录：一条日志如何同时支撑 fork、resume、回退与崩溃恢复
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-11-22 23:40:00" itemprop="dateCreated datePublished" datetime="2026-11-22T23:40:00+08:00">2026-11-22</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-11-26 20:31:32" itemprop="dateModified" datetime="2026-11-26T20:31:32+08:00">2026-11-26</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/Agent-%E5%B7%A5%E7%A8%8B/" itemprop="url" rel="index"><span itemprop="name">Agent 工程</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="far fa-eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>6.8k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>25 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">从四种基础存储模型讲起，说明 Noesis v2 如何用 JSONL 事实源、SQLite 投影和重放，支撑 fork、resume、回退、压缩与崩溃恢复。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>Noesis 的会话文件是 JSONL，一行一条记录。11 月 22 日我打开过一份会话日志，182 行：第 1 行是会话身份，第 6 行是第一条用户消息，第 19 行记着一次工具调用开始，第 176 行是最后一次回合结束。另有一个 SQLite 库，只放列表页要用的字段。</p>
+<p>下面按这份日志和 Noesis 的代码看：模型每次看到的上下文从哪来，fork 复制的是什么，进程被杀之后会话怎么收尾。</p>
+<span id="more"></span>
+
+<h2 id="一、四种基础方案"><a href="#一、四种基础方案" class="headerlink" title="一、四种基础方案"></a>一、四种基础方案</h2><h3 id="1-线性数组"><a href="#1-线性数组" class="headerlink" title="1. 线性数组"></a>1. 线性数组</h3><p>最省事的做法是把消息按顺序放进数组，恢复时读出来继续追加。聊天 demo 到这一步就够了。</p>
+<p>问题出在边界。这份日志的第一轮，用户问“当前目录有什么文件”，模型调一次 <code>bash</code> 列目录，拿回一段 <code>total 0</code> 开头、带权限位和时间戳的输出，再回一句“基本是空的，只有一个 uploads 目录”。在数组里这是四条记录。如果进程在 <code>bash</code> 发出后、结果回来前被杀，数组里可能是三条，也可能两条加一条写了一半的助手消息。恢复时模型拿到一条没有结果的工具调用，请求会被 API 拒掉；它也无从知道那个 <code>bash</code> 到底跑没跑。</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+  U[user] --&gt; A[assistant]
+  A --&gt; T[tool result]
+  T --&gt; A2[assistant]
+</code>
+</pre>
+
+<h3 id="2-事件日志"><a href="#2-事件日志" class="headerlink" title="2. 事件日志"></a>2. 事件日志</h3><p>第二种记的是过程。一条用户消息进来，先记回合开始，再记用户消息，模型请求、工具调用、工具结果、助手回复各一条，最后记回合结束。</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+  E1[turn&#x2F;start] --&gt; E2[user&#x2F;message]
+  E2 --&gt; E3[tool&#x2F;call]
+  E3 --&gt; E4[tool&#x2F;result]
+  E4 --&gt; E5[assistant&#x2F;message]
+  E5 --&gt; E6[turn&#x2F;end]
+</code>
+</pre>
+
+<p>模型读不了事件流，它要一段消息列表，所以中间得有一层投影，把事件折成上下文。事件分得越细，投影的规则越多：哪些进上下文、哪些只做审计、压缩后哪些旧事件要遮住。这些只写在投影的代码里。</p>
+<p>dsh 走的是这条路。它的会话文件用 zstd 帧打包，模型看到的那份上下文由事件折出来，在代码里叫 Surface；折出来的结果缓存起来，下次只补新增的事件。</p>
+<p>崩溃的时候，事件日志能留下边界。有 <code>tool_call_started</code> 没有 <code>tool_call_result</code>，恢复时就能标成结果未知；线性数组连这个信息都没有。</p>
+<h3 id="3-树形日志"><a href="#3-树形日志" class="headerlink" title="3. 树形日志"></a>3. 树形日志</h3><p>第三种给每条记录加父指针，指向自己的上一条。历史变成树，回退不删消息，只把当前叶子挪回旧节点，下一条挂在那里长出新枝。</p>
+<pre>
+<code class="mermaid">
+
+flowchart TD
+  E1[e1] --&gt; E2[e2]
+  E2 --&gt; E3[e3]
+  E3 --&gt; E4[方案 A]
+  E3 --&gt; E5[方案 B]
+</code>
+</pre>
+
+<p>Pi 1.5.0 里，<code>/tree</code> 在同一个文件里换叶子，零拷贝；<code>/fork</code> 和 <code>/clone</code> 才开新文件。Claude Code 把记录用 <code>uuid</code> 和 <code>parentUuid</code> 串成一张有向图，<code>/branch</code> 的做法是把当前 transcript 复制成一个新会话。一个会话里试两种改法、事后对着同一段历史比结果，靠的是两次改动共享前缀，这就是 <code>/tree</code> 换叶子的用途；旧分支还能压成一条 <code>branch_summary</code> 挂在旁边，不占上下文。</p>
+<p>所有分支共享一个文件，会越来越长，删除和归档只能按会话整体做；界面要能画出树。产品只想要“另开一个新会话”的话，这两笔不一定划算。</p>
+<h3 id="4-状态快照"><a href="#4-状态快照" class="headerlink" title="4. 状态快照"></a>4. 状态快照</h3><p>第四种不存消息，也不存事件，每走一步存一份完整的运行时状态。LangGraph 文档里的 checkpointer 就是这一派：一个 thread 一条快照链，回到过去取旧快照，分叉就在旧快照上打补丁。</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+  S1[checkpoint 1] --&gt; S2[checkpoint 2]
+  S2 --&gt; S3[checkpoint 3]
+  S2 -. fork .-&gt; S2B[checkpoint 2&#39;]
+</code>
+</pre>
+
+<p>快照存的是图状态；套到聊天产品里，消息级的分支语义会丢。另一个代价是重放会重新执行：回到某个快照再往后跑，后面的模型调用、工具调用、外部请求都会再发生一次。纯计算的工作流没事，改过文件、发过请求的 coding agent 得自己处理副作用。</p>
+<p>四种方案的差别：</p>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>数据结构</th>
+<th>天然能做什么</th>
+<th>主要代价</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>线性数组</td>
+<td>有序消息</td>
+<td>简单读写</td>
+<td>不能分支，回退就是删除</td>
+</tr>
+<tr>
+<td>事件日志</td>
+<td>不可变事件流</td>
+<td>审计、重放</td>
+<td>需要一层投影才能给模型看</td>
+</tr>
+<tr>
+<td>树形日志</td>
+<td>带父指针的树</td>
+<td>同文件分支、反悔</td>
+<td>文件膨胀，产品要处理树</td>
+</tr>
+<tr>
+<td>状态快照</td>
+<td>完整状态链</td>
+<td>时间旅行、任意点分叉</td>
+<td>体积大，丢消息级语义</td>
+</tr>
+</tbody></table>
+<p>同一轮“读文件、改文件、跑测试”，线性数组记六条消息，事件日志记八条事件，快照记三份完整状态；树形日志不新增记录，只给那八条加父指针。</p>
+<h2 id="二、对话在-JSONL-里，SQLite-只有列表字段"><a href="#二、对话在-JSONL-里，SQLite-只有列表字段" class="headerlink" title="二、对话在 JSONL 里，SQLite 只有列表字段"></a>二、对话在 JSONL 里，SQLite 只有列表字段</h2><p>Noesis 有一个 SQLite 库，但它只存列表页要显示的字段：标题、模式、用量、父子关系、fork 切点和目标状态。对话在 JSONL 里，删掉库能重新算出来。</p>
+<pre>
+<code class="mermaid">
+
+flowchart TB
+  J[(JSONL 日志)] --&gt; R[重放]
+  R --&gt; C[模型上下文]
+  R --&gt; U[界面时间线]
+  DB[(SQLite 元数据)] -. 列表与检索 .-&gt; U
+</code>
+</pre>
+
+<h3 id="文件里有什么"><a href="#文件里有什么" class="headerlink" title="文件里有什么"></a>文件里有什么</h3><p>一行一条记录，每条记录有自己的 <code>n</code>，表示这是文件里的第几条。记录分几类：</p>
+<ul>
+<li><code>meta</code>：会话身份，包含会话 id、模式、模型、父子关系和格式版本；</li>
+<li><code>event</code>：协议事件，带 <code>seq</code>、<code>turn_id</code>、类型和载荷；</li>
+<li><code>entry</code>：模型可见的上下文条目，带角色、内容块、工具调用；</li>
+<li><code>title_changed</code>、<code>config_changed</code>、<code>usage</code>：控制事实；</li>
+<li><code>compaction</code>：压缩记录；</li>
+<li><code>context_projection</code>：上下文投影的审计，记着这次把哪些条目裁短了、省了多少字符；</li>
+<li><code>supersede</code>：编辑重发时覆盖上一回合的标记；</li>
+<li><code>model_request</code>、<code>model_context_snapshot</code>、<code>model_context_applied</code>：模型请求与上下文快照；</li>
+<li><code>stream_chunk</code>：流式增量，合并后写入；</li>
+<li><code>approval</code>、<code>approval_resolved</code>：审批往返；</li>
+<li><code>goal</code>、<code>goal_verification</code>：目标状态和验证结果；</li>
+<li><code>team_task</code>、<code>todo</code>：团队任务板和待办清单的快照。</li>
+</ul>
+<p><code>event</code> 和 <code>entry</code> 分开，是因为它们回答的问题不同：事件回答运行时发生了什么，条目回答模型下一次该看到什么。控制事实在重放时要从日志恢复，不能拿投影里的当前值代替；<code>stream_chunk</code> 给界面和诊断用，不参与模型上下文。</p>
+<p><code>meta</code> 不止一条。这份日志 n&#x3D;177 又出现一条同 <code>session_id</code> 的 <code>meta</code>，带 <code>harness_chat</code> 配置，和第一行隔了四分钟。会话身份会在中途再写一次。</p>
+<p>现在的 <code>meta</code> 还带 <code>format_version</code>，值是 1；11 月 22 日那份日志还没有这个字段，按 0 读。读到比程序支持更高的版本，程序拒绝打开这个会话，不猜字段。fork 复制父前缀之前也先查一遍，不会复制到一半才发现读不懂。</p>
+<p>现在的日志按项目桶分目录，一个会话一份 <code>sessions/&lt;项目桶&gt;/session-&lt;id&gt;/session.jsonl</code>。工具输出全文、图片和文件快照放在 <code>artifacts/session_&lt;id&gt;/</code>，日志里只留 locator：<code>artifact_ref</code> 是相对 home 的路径，fork 出的子会话按它还能回到父会话目录读到全文。</p>
+<p>一条条目长这样，这是上面那份日志的第一条用户消息：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;kind&quot;</span><span class="punctuation">:</span> <span class="string">&quot;entry&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;n&quot;</span><span class="punctuation">:</span> <span class="number">6</span><span class="punctuation">,</span> <span class="attr">&quot;ts&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-11-22T01:09:39.345342+00:00&quot;</span><span class="punctuation">,</span></span><br><span class="line"> <span class="attr">&quot;entry&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span><span class="attr">&quot;id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;e1&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;role&quot;</span><span class="punctuation">:</span> <span class="string">&quot;user&quot;</span><span class="punctuation">,</span></span><br><span class="line">           <span class="attr">&quot;blocks&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;text&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;text&quot;</span><span class="punctuation">:</span> <span class="string">&quot;当前目录有什么文件&quot;</span><span class="punctuation">&#125;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">           <span class="attr">&quot;tool_calls&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">]</span><span class="punctuation">,</span> <span class="attr">&quot;tool_call_id&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">null</span></span><span class="punctuation">,</span> <span class="attr">&quot;name&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">null</span></span><span class="punctuation">,</span></span><br><span class="line">           <span class="attr">&quot;artifact&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">null</span></span><span class="punctuation">,</span> <span class="attr">&quot;sources&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">]</span><span class="punctuation">,</span> <span class="attr">&quot;is_error&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">false</span></span><span class="punctuation">,</span> <span class="attr">&quot;details&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span><span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">           <span class="attr">&quot;source&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">null</span></span><span class="punctuation">,</span> <span class="attr">&quot;ts&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-11-22T01:09:39.344960+00:00&quot;</span><span class="punctuation">,</span></span><br><span class="line">           <span class="attr">&quot;turn_id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;turn-0001-bb7608&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;seq&quot;</span><span class="punctuation">:</span> <span class="number">6</span><span class="punctuation">&#125;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>两个 <code>ts</code> 相差 0.4 毫秒：外层是落盘，内层是条目创建。<code>n</code> 管行号，<code>seq</code> 管重放游标。<code>turn_id</code> 把这条消息挂到具体回合；<code>blocks</code> 装内容块，文本、图片、工具调用都在这里。工具条目还带 <code>tool_call_id</code>、<code>name</code>、<code>is_error</code>。</p>
+<p>条目是中立的 dict，不依赖协议事件的具体类。</p>
+<h3 id="两个序号"><a href="#两个序号" class="headerlink" title="两个序号"></a>两个序号</h3><p><code>n</code> 是文件行号，每写一条记录加一；<code>seq</code> 是重放定位用的游标。</p>
+<p>这份日志里，18 个条目的 <code>seq</code> 全部等于它们的 <code>n</code>。事件的 <code>seq</code> 来自另一个计数器，流式增量也从同一个计数器领号：回复还没开始时它落后于行号，开始流式输出后反超，到后面差出几百。第 19 行的 <code>tool_call_started</code> 是 <code>seq=11</code>，比第 18 行 assistant 条目的 <code>seq=18</code> 还小；同一份文件里 <code>n=176</code> 的 <code>turn_completed</code> 已经是 <code>seq=578</code>。</p>
+<p>两套序号容易混：名字像，回答的问题不同。<code>n</code> 是文件位置，<code>seq</code> 是逻辑游标；前者决定投影从哪里接着折，后者决定重放时的先后。读日志按 <code>n</code> 走，定位一条具体记录时用 <code>seq</code>。</p>
+<p>这份日志一共 182 条记录，51 个事件，18 个条目，5 次工具调用，3 个回合，45 条合并后的流式块。把非流式记录按顺序排出来：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line">n=1    meta</span><br><span class="line">n=2    config_changed</span><br><span class="line">n=3    event run_started         seq=1</span><br><span class="line">n=4    title_changed</span><br><span class="line">n=5    event turn_started        seq=2</span><br><span class="line">n=6    entry user                seq=6</span><br><span class="line">n=7    model_context_snapshot</span><br><span class="line">n=8    model_context_applied</span><br><span class="line">n=9    model_request</span><br><span class="line">n=11   event message_started     seq=3</span><br><span class="line">n=16   event message_completed   seq=9</span><br><span class="line">n=17   event token_usage         seq=10</span><br><span class="line">n=18   entry assistant           seq=18</span><br><span class="line">n=19   event tool_call_started   seq=11</span><br><span class="line">n=20   event tool_call_output    seq=12</span><br><span class="line">n=21   event tool_call_completed seq=13</span><br><span class="line">n=22   entry tool                 seq=22</span><br><span class="line">...</span><br><span class="line">n=176  event turn_completed      seq=578</span><br></pre></td></tr></table></figure>
+
+<p>中间略过的是 <code>model_request</code> 和 <code>stream_chunk</code>，所以 <code>n</code> 有断档。</p>
+<p>这份日志记于 11 月 22 日，事件名还是旧词汇：<code>message_started</code>、<code>tool_call_output</code> 现在分别叫 <code>message_attempt_started</code>、<code>tool_call_result</code>。改的只是协议层的名字；条目存的是中立结构，换名不影响已经落盘的条目怎么读。</p>
+<h3 id="为什么不把对话直接放-SQLite"><a href="#为什么不把对话直接放-SQLite" class="headerlink" title="为什么不把对话直接放 SQLite"></a>为什么不把对话直接放 SQLite</h3><p>会话只往后长，所以写入路径越轻越好。写进表里要处理插入、更新、索引，追加一行则不用动旧数据。出问题时是同一件事：<code>tail</code> 一下 JSONL 就能看到最后发生了什么，换成 SQLite 要开客户端、查表、拼字段。</p>
+<p>真正把两种方案分开的是反向能力：投影能从日志重建，日志不能从投影重建。对话只放在表里，表结构一变，历史数据就得迁移；日志是自描述的 JSON，按记录类型解释，迁移粒度小得多。</p>
+<h3 id="投影怎么追上日志"><a href="#投影怎么追上日志" class="headerlink" title="投影怎么追上日志"></a>投影怎么追上日志</h3><p>投影记一个游标：已经折到第几条 <code>n</code>，下次只折 <code>n &gt; 游标</code> 的记录。</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">日志:   n=1 ... n=100 ... n=140</span><br><span class="line">投影:                  游标=100</span><br><span class="line">下次:  只折 n=101..140</span><br></pre></td></tr></table></figure>
+
+<p>Web 进程重启后投影会落后，下一次读之前先把落后的部分追上来。投影坏了，整张表可以删掉，从日志全量重建。重建和增量折叠得给出同样的字段值，否则删库重建就等于换了一套索引，界面上的数会跟着变。</p>
+<p>这也是日志要自带 <code>n</code> 的原因：没有文件内序号，投影不知道读到哪了，崩溃后只能全量重扫。</p>
+<p>投影永远追不上日志，它只折已经落盘的行。这个方向不能反：投影里多出一条日志没有的会话，崩溃后那个会话就凭空存在了。</p>
+<p>列会话的时候，程序先把每份日志里新增的记录折进投影，再逐份确认有没有 user 条目；要生成模型上下文，才重放选中的那个会话。会话攒到几百个，启动时间取决于要扫多少份文件。</p>
+<h3 id="同一件事写两遍"><a href="#同一件事写两遍" class="headerlink" title="同一件事写两遍"></a>同一件事写两遍</h3><p>大多数事件日志方案只写事件，读的时候再把事件折成消息。Noesis 两种都写：事件照写，模型可见的条目也落一份。</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+  M[meta] --&gt; R[run_started]
+  R --&gt; T[turn_started]
+  T --&gt; U[entry user]
+  U --&gt; Q[model_request]
+  Q --&gt; A[message_completed]
+  A --&gt; E[entry assistant]
+  E --&gt; C[tool_call_started]
+  C --&gt; O[tool_call_result]
+  O --&gt; L[entry tool]
+  L --&gt; D[turn_completed]
+</code>
+</pre>
+
+<p>好处是重放不用再猜这条事件该不该进模型上下文。条目已经是中立结构，重放直接用它；事件保留协议细节，用于时间线、审计和崩溃修复。</p>
+<p>代价是同一件事写了两遍。只存事件的话，事件词汇一变，投影逻辑就得跟着改；把模型可见条目单独落一份，上下文这层不用动。两份记录服务不同读者：事件带 provider、<code>request_id</code>、<code>attempt</code>、usage，排查请求时用；条目带角色、内容块、工具调用，重放时直接喂给模型。</p>
+<h2 id="三、fork：复制前-N-行"><a href="#三、fork：复制前-N-行" class="headerlink" title="三、fork：复制前 N 行"></a>三、fork：复制前 N 行</h2><p>fork 做的是新开一个文件，把父日志的前 N 行复制过去，再追加一条属于子会话的 <code>meta</code>。N 默认是文件末尾，也可以指定 <code>at_record</code>；打开 <code>completed_turns_only</code> 时，它自己找最后一个 <code>turn_completed</code> 或 <code>turn_aborted</code>。</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+  P[(父日志)] --&gt;|复制前缀| C[(子日志)]
+  P -. parent_session_id .-&gt; C
+  C --&gt; N[继续追加]
+</code>
+</pre>
+
+<p>切点没有校验。代码直接切片，越界或者传负数都只是静默截断；要停在完整回合上，得靠 <code>completed_turns_only</code>，或者调用方自己保证 N 对得上。这里应该直接报错——fork 切错了不会当场暴露，等子会话行为不对，已经隔了几轮对话。</p>
+<p>子会话的 <code>meta</code> 记两件事：<code>parent_session_id</code> 指向父会话，<code>fork_at_record</code> 记住切点。父日志一个字不改，父子之后各写各的。</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">prefix = parent_lines[:at_record] <span class="keyword">if</span> at_record <span class="keyword">is</span> <span class="keyword">not</span> <span class="literal">None</span> <span class="keyword">else</span> parent_lines</span><br><span class="line"></span><br><span class="line"><span class="keyword">with</span> new_path.<span class="built_in">open</span>(<span class="string">&quot;a&quot;</span>, encoding=<span class="string">&quot;utf-8&quot;</span>) <span class="keyword">as</span> fh:</span><br><span class="line">    <span class="keyword">for</span> line <span class="keyword">in</span> prefix:</span><br><span class="line">        fh.write(line + <span class="string">&quot;\n&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<p>整个过程没有指针操作：不挪叶子，也不在原文件里长分支。新文件前 N 行是父日志的文本行拷贝，第 N+1 行开始由子会话自己写。</p>
+<p>父日志有 40 条记录，在第 30 条 fork：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">父日志: n=1 ... n=30 | n=31 ... n=40（继续写）</span><br><span class="line">子日志: n=1 ... n=30（复制）| n=31 子会话 meta | n=32 ...（子会话继续写）</span><br></pre></td></tr></table></figure>
+
+<p>子日志前 30 行原样复制，<code>n</code> 保留原值；第 31 行开始是子会话自己的记录。父日志第 31 行以后的内容，子日志不知道；子日志的新记录，父日志也看不到。</p>
+<p>前缀里本来就有一条父会话的 <code>meta</code>，子会话又在后面追加了一条，所以子日志里会有两条 <code>meta</code>。读取时按请求的会话 id 选；漏了这一步，父子身份会串。</p>
+<p>fork 复制的是已经落盘的记录。子会话打开时重新重放，内存里正在跑的工具、任务队列、写锁都带不过去；父会话没落盘的增量，子会话也看不到。</p>
+<h3 id="为什么不做同文件树"><a href="#为什么不做同文件树" class="headerlink" title="为什么不做同文件树"></a>为什么不做同文件树</h3><p>树形日志适合在同一个会话里比较两个方案，Noesis 的产品诉求在别处：用户会做到一半想另开一条线，继承前面的内容继续；开了之后它应该是一个独立会话，有自己的标题、列表项和归档动作。</p>
+<p>复制前缀占空间，换来的是父子完全独立。父会话被压缩、归档、删除，子会话都不受影响；引用式 fork 得检查父日志还在不在，复制式不用。本地单机产品里，这份日志 182 条记录 122 KB，按这个密度，几千条记录的会话在一两 MB 量级，省掉的是引用计数和存活检查。</p>
+<p>子会话的 SQLite 行在 fork 时就建好了，前缀里的用量和控制记录当场折进去；投影丢了，才在打开时从子日志重建。父会话之后改标题、加用量，不会同步到子会话。</p>
+<h2 id="四、resume：重放日志"><a href="#四、resume：重放日志" class="headerlink" title="四、resume：重放日志"></a>四、resume：重放日志</h2><p>resume 打开同一份日志，拿写锁，从头读，重建四类状态：上下文条目、事件序列和游标、未决审批、目标待办和后台任务。</p>
+<p><code>model_context_snapshot</code> 和 <code>model_context_applied</code> 也一起读。前者是一次模型请求用的 system prompt 和工具 schema，后者把请求号绑到快照 id 上，所以历史请求能按当时装配的样子重建，而不是靠推测。</p>
+<pre>
+<code class="mermaid">
+
+flowchart TB
+  L[(日志)] --&gt; R[重放 entries &#x2F; events &#x2F; approvals]
+  R --&gt; O{有未结束回合?}
+  O --&gt;|是| X[补 turn_aborted 与工具结果]
+  O --&gt;|否| N[继续追加]
+  X --&gt; N
+</code>
+</pre>
+
+<h3 id="压缩后的上下文怎么重建"><a href="#压缩后的上下文怎么重建" class="headerlink" title="压缩后的上下文怎么重建"></a>压缩后的上下文怎么重建</h3><p>日志里保留所有原始条目，但模型不能全看。压缩记录负责说清楚哪些被摘要了、哪些还留着。</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;kind&quot;</span><span class="punctuation">:</span> <span class="string">&quot;compaction&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;summary_entry&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span><span class="attr">&quot;role&quot;</span><span class="punctuation">:</span> <span class="string">&quot;user&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;blocks&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;text&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;text&quot;</span><span class="punctuation">:</span> <span class="string">&quot;...&quot;</span><span class="punctuation">&#125;</span><span class="punctuation">]</span><span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;summarized_ids&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;e1&quot;</span><span class="punctuation">,</span> <span class="string">&quot;e2&quot;</span><span class="punctuation">,</span> <span class="string">&quot;e3&quot;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;kept_ids&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;e3&quot;</span><span class="punctuation">,</span> <span class="string">&quot;e4&quot;</span><span class="punctuation">,</span> <span class="string">&quot;e5&quot;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;head_ids&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;e3&quot;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;replay_entries&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">]</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>重放时按 <code>kept_ids</code> 取保留条目，<code>head_ids</code> 是放在摘要前面的头部，剩下的作为尾部；摘要插在中间，用户消息回放如果存在也按顺序放进去。原始日志里的 <code>e1</code>、<code>e2</code> 仍然在文件里，只是不进模型上下文。</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+  subgraph 原始日志
+    L1[e1] --&gt; L2[e2] --&gt; L3[e3] --&gt; L4[e4] --&gt; LC[compaction]
+  end
+  subgraph 模型上下文
+    MS[summary] --&gt; M3[e3]
+    M3 --&gt; M4[e4]
+  end
+</code>
+</pre>
+
+<p>压缩只改模型看到的那一段。界面仍然能看到压缩前的原始对话，模型看摘要和保留段；两条读取路径分开，改一边不影响另一边。</p>
+<p>举个例子：压缩前 60k token，压缩后摘要 2k、保留段 15k，下一次请求只带 17k，日志里仍然是 60k 的原始条目。之后从压缩后的记录 fork，子会话重放出来的也是 17k。</p>
+<h3 id="崩溃之后：把没结束的回合收掉"><a href="#崩溃之后：把没结束的回合收掉" class="headerlink" title="崩溃之后：把没结束的回合收掉"></a>崩溃之后：把没结束的回合收掉</h3><p>进程被杀时，日志可能停在回合开始之后、回合结束之前，也可能停在工具调用开始之后、工具结果之前。直接重放的话，会话会显示成一轮永远进行中的回合，模型面对一个没有结果的工具调用。</p>
+<p>Noesis 恢复时做三件事：</p>
+<ul>
+<li>发现 <code>turn_started</code> 没有对应的 <code>turn_completed</code> 或 <code>turn_aborted</code>，补一条 <code>turn_aborted</code>，原因是 <code>service_restarted</code>；</li>
+<li>对没有结果的工具调用，按有没有开始记录补两种错误：没开始是 <code>TOOL_NOT_STARTED</code>，已开始、结果未知是 <code>TOOL_OUTCOME_UNKNOWN</code>；</li>
+<li>对仍未决的审批，属于已结束回合的直接补一条 <code>decision: timeout</code>，剩下的重新挂起等用户回答；没有审批通道的运行（子代理、无头）全部标 <code>timeout</code>。</li>
+</ul>
+<p>审批是另一类恢复。这份日志里有一次审批往返：第 93 行 <code>approval</code> 记着 <code>status: pending</code>、工具名 <code>bash</code>、要跑的那条命令，<code>description</code> 字段写着 “Upscale image 3x for clearer reading”，实际动作是把一张截图放大三倍，好让模型看清上面的字；第 95 行 <code>approval_resolved</code> 记着 <code>decision: approve</code>，中间隔了 15 秒。进程如果在这两行之间被杀，日志里只剩一条 pending。</p>
+<p>恢复时不主动执行工具。用户回答了一个恢复出来的审批之后，先按当前模式再判一次权限，可能仍然被拒；通过了才按决定走：用户拒绝就补拒绝结果，批准后 <code>replay=never</code> 的工具补“不可重放”错误，标了 <code>replay=safe</code> 的工具重跑一次。审批状态本身不是消息，但它决定工具能不能跑，所以也要进重放。</p>
+<p>LangChain 里管这个叫 dangling tool call：assistant 消息里有工具调用，没有对应的工具结果，下一轮请求就不一致。Noesis 恢复时把这类调用补成明确的错误结果，模型拿到的是“执行过、结果不确定”，不用自己推断。</p>
+<p>第一个场景，agent 已经调用 <code>bash</code> 跑 <code>pytest</code>，<code>tool_call_started</code> 落盘了，<code>tool_call_result</code> 还没写，进程被杀。恢复时补 <code>TOOL_OUTCOME_UNKNOWN</code>，不重新跑测试。提示里明确说只重试只读或幂等操作，有副作用的先检查输出或问用户。</p>
+<p>第二个场景，assistant 的 <code>message_completed</code> 已经写了，对应的 <code>entry</code> 还没写。只读条目的话，这一轮就像少了一条助手回复。恢复时从事件补 assistant 条目，再继续。</p>
+<p>除了用户回答审批之后那几次安全重放，恢复路径上没有别的工具执行，也没有一次模型调用。补进日志的是 <code>turn_aborted</code>、工具结果，以及从事件回填的条目。</p>
+<p>重放还要保证确定性：同一份日志，两次重建的条目、事件、审批必须逐字段一致，否则 resume 之后的行为会漂移。所以重放只接收日志记录一个输入，时间戳、顺序、审批状态都从记录里取。这条保证很脆，重放路径上多一句 <code>datetime.now()</code> 就破了。</p>
+<h3 id="resume-和-fork-的分工"><a href="#resume-和-fork-的分工" class="headerlink" title="resume 和 fork 的分工"></a>resume 和 fork 的分工</h3><p>fork 写出一份新的日志文件，子会话可以由另一个进程打开；resume 只重建当前进程的内存状态，进程一退就没了。</p>
+<p>两边的输入也不同：fork 要父文件路径和一个切点 <code>n</code>，resume 要会话 id 和日志末尾的未决状态。合成一个函数，签名里得同时带这两组参数，调用方每次都要先判断自己走哪条。</p>
+<h3 id="event-和-entry-之间有缝"><a href="#event-和-entry-之间有缝" class="headerlink" title="event 和 entry 之间有缝"></a>event 和 entry 之间有缝</h3><p>事件和条目是两条记录，它们之间可能断：事件写进去了，条目还没写，进程就崩了。</p>
+<p>恢复时要能补两条缝：</p>
+<ul>
+<li>有 <code>message_completed</code> 但没有 assistant 条目，从事件补一条 assistant 条目；</li>
+<li>有 <code>tool_call_result</code> 但没有 tool 条目，从输出补一条 tool 条目。</li>
+</ul>
+<p>已经有结果的调用不重复补，恢复可以一条一条继续，再崩一次也不重复。</p>
+<p>条目只是模型视图，上面这两条缝只有事件里有；所以 resume 不能只读 <code>entry</code>。</p>
+<h2 id="五、压缩：写一条记录"><a href="#五、压缩：写一条记录" class="headerlink" title="五、压缩：写一条记录"></a>五、压缩：写一条记录</h2><p>很多系统在日志里追加一条边界，把边界之前的链剪掉。Noesis 保留整条链，另写一条 <code>compaction</code> 记录，重放时按记录拼上下文。</p>
+<p>剪链的麻烦落在 resume：找边界、剪掉旧节点、把保留段重新接上，还要重算 usage。记录方案把这些麻烦挪到重放，代价是重放必须认识 <code>compaction</code> 记录，不认识就拼不出上下文。</p>
+<p>Noesis 选记录方案，因为日志要长期留着，恢复路径越短越好；压缩之后日志仍然可读、可审计，原始条目都在。</p>
+<p>压缩之后 fork 也正常。子日志复制的前缀里带着 <code>compaction</code>，打开子会话时重放同样的规则，模型上下文和父会话在切点处一致。父会话之后再压缩、再追加，不影响子会话。</p>
+<h2 id="六、写入：flush、fsync-和一把锁"><a href="#六、写入：flush、fsync-和一把锁" class="headerlink" title="六、写入：flush、fsync 和一把锁"></a>六、写入：flush、fsync 和一把锁</h2><p><code>append</code> 给记录补 <code>n</code>，写一行 JSON，<code>flush</code> 到操作系统。这时其他进程能读到，断电可能丢。</p>
+<p>追加写还有一个好处：不用改旧行。改旧行意味着写到一半时旧内容已经坏了；追加写最坏只坏最后一行，前面的内容仍然可读。</p>
+<p><code>fsync</code> 会等数据真正写进磁盘才返回，很慢，不能每条记录都做。Noesis 只在回合边界和文件撤销完成时做：<code>turn_completed</code>、<code>turn_aborted</code>、<code>files_rewound</code> 写入后各调用一次。已经完成的回合断电不丢，正在进行的回合可能丢最后一段。</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="variable language_">self</span>._event_store.append(&#123;<span class="string">&quot;kind&quot;</span>: <span class="string">&quot;event&quot;</span>, <span class="string">&quot;event&quot;</span>: event.model_dump(mode=<span class="string">&quot;json&quot;</span>)&#125;)</span><br><span class="line"></span><br><span class="line"><span class="keyword">if</span> event.<span class="built_in">type</span> <span class="keyword">in</span> (<span class="string">&quot;turn_completed&quot;</span>, <span class="string">&quot;turn_aborted&quot;</span>, <span class="string">&quot;files_rewound&quot;</span>):</span><br><span class="line">    <span class="variable language_">self</span>._event_store.fsync()</span><br></pre></td></tr></table></figure>
+
+<p>再加一把单写者锁：同一个会话同时只允许一个进程写。没有这把锁，两个进程同时追加，<code>n</code> 会重号，日志会交错。锁的语义是打开时拿、关闭时放，第二个进程想打开同一个会话会直接收到“会话已被打开”，不排队等。</p>
+<p>锁保护的是日志文件的写入，内存里的流式缓冲归写者自己管。只要一个会话只有一个写者，缓冲和落盘的顺序就不会被另一个进程打乱。</p>
+<p>流式增量在内存里按 <code>request_id</code>、<code>attempt</code>、<code>turn_id</code> 等几个字段聚合。检查在下一个 delta 到达时做：距这个缓冲开始超过 200ms，或者缓存到 1KB，就写一条 <code>stream_chunk</code>，带上合并后的文本、首末时间、块数；现在还会记下每段增量的 <code>seq</code>、长度和时间。这份 11 月 22 日的日志里 45 条 <code>stream_chunk</code> 平均 491 字节，没有分段。分段是给续读用的：新块能从一个 <code>seq</code> 还原出逐条增量，老块从 0 读能拿到整块，从中间读就报 <code>StreamCursorUnavailable</code>，不去猜。200ms 不是定时器，它只在下一个 delta 到来时检查；遇到非流式事件、条目写入或者关闭，缓冲会被强制刷掉。</p>
+<h2 id="七、边界"><a href="#七、边界" class="headerlink" title="七、边界"></a>七、边界</h2><p>这套设计成立在三个前提下：一个会话只有一个写者、日志只追加、回退也写成记录。多人同时写一个会话，锁和文件复制都要重做；需要跨机查询，SQLite 投影要换集中式存储。</p>
+<p>成本在文件大小上。这份 11 月 22 日的日志 122 KB，对话条目只有 15.8 KB，不到七分之一；剩下的主要是上下文快照、事件和每次请求的记录。这些比例只对这套配置成立。长会话第一次打开要读完整个文件，成本随长度线性增长。</p>
+<p>回退分两层，日志都只追加，不改旧行。</p>
+<p>对话层是编辑重发。改上一条用户消息再发，日志里多一条 <code>supersede</code>，带 <code>from_entry_id</code> 和 <code>turn_id</code>。重放时把上下文退到这条用户消息之前，并把这个回合的事件全部过滤掉，累计 token 按剩下的事件重算。被覆盖的那一轮还在文件里，只是不再进模型上下文，界面收到 <code>turn_superseded</code> 后也会消失。一次只撤最后一轮。</p>
+<p>文件层按回合撤 <code>write</code> 和 <code>edit</code>。这两个工具动手前，会把改前和改后两份镜像写到 <code>artifacts/session_&lt;id&gt;/file_snapshots/</code>，两份加起来超过 2 MB 就不存，标成不可撤销。撤销前逐个文件核对：磁盘上现在的 sha256 要等于这个回合最后一次写入后的指纹；新建的文件如果还在，内容也得和写进去的一致，已经被人删掉就当它已经撤销。任何一个文件对不上，整回合拒绝，不做部分回滚。核对通过才原子替换，新建的文件删掉，最后写一条 <code>files_rewound</code> 并 fsync。跨文件的撤销中途崩了，<code>meta</code> 里有一条 <code>file_rewind_transaction</code> 记着起点，重启时按记录收敛：全部文件落在终点就补完成；有文件落在两端之外，就记 blocked 停下，等人看。</p>
+<p>两层可以分开用。编辑重发默认只退对话，界面在“将覆盖上一回合”旁边给一个勾选：“同时撤销该回合 N 个文件的修改”。不勾就重发，那个回合会被 <code>supersede</code> 掉，之后再想撤文件，撤销入口直接拒绝。</p>
+<p>限制在覆盖面。<code>bash</code> 改的文件不在快照里，只有 <code>write</code> 和 <code>edit</code> 能撤；大文件按原始字节算，超过 2 MB 直接放弃；fork 不复制 <code>artifacts</code>，子会话撤父前缀里的回合时读的是父会话目录下的快照，父目录清掉就撤不了。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          
+
+<div class="post-copyright">
+<ul>
+  <li class="post-copyright-author">
+      <strong>原作者： </strong>三岁浪迹天涯
+  </li>
+  <li class="post-copyright-link">
+      <strong>本文链接：</strong>
+      <a href="https://sheep1433.github.io/2026/11/22/%E4%BC%9A%E8%AF%9D%E4%B8%8D%E6%98%AF%E8%81%8A%E5%A4%A9%E8%AE%B0%E5%BD%95/" title="会话不是聊天记录：一条日志如何同时支撑 fork、resume、回退与崩溃恢复">https://sheep1433.github.io/2026/11/22/会话不是聊天记录/</a>
+  </li>
+  <li class="post-copyright-license">
+      <strong>版权声明： </strong>本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" rel="noopener" target="_blank"><i class="fab fa-fw fa-creative-commons"></i>BY-NC-SA</a> 许可协议。转载请注明出处！
+  </li>
+</ul>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+              <a href="/tags/%E4%BC%9A%E8%AF%9D%E5%AD%98%E5%82%A8/" rel="tag"># 会话存储</a>
+              <a href="/tags/JSONL/" rel="tag"># JSONL</a>
+              <a href="/tags/fork/" rel="tag"># fork</a>
+              <a href="/tags/resume/" rel="tag"># resume</a>
+              <a href="/tags/%E5%B4%A9%E6%BA%83%E6%81%A2%E5%A4%8D/" rel="tag"># 崩溃恢复</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/11/08/%E7%94%9F%E4%BA%A7%E7%BA%A7Agent%E6%B5%81%E5%BC%8F%E8%BE%93%E5%87%BA-%E6%96%AD%E7%BA%BF%E7%BB%AD%E7%9C%8B%E4%B8%8E%E5%BF%83%E8%B7%B3%E4%BF%9D%E6%B4%BB/" rel="prev" title="生产级 Agent 流式输出：从任务解耦到断线续看">
+                  <i class="fa fa-angle-left"></i> 生产级 Agent 流式输出：从任务解耦到断线续看
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/11/26/%E6%A8%A1%E5%9E%8B%E7%9C%8B%E5%88%B0%E7%9A%84%E5%AF%B9%E8%AF%9D%E5%92%8C%E4%BD%A0%E7%9C%8B%E5%88%B0%E7%9A%84%E4%B8%8D%E4%B8%80%E6%A0%B7/" rel="next" title="模型看到的对话，和你看到的不一样">
+                  模型看到的对话，和你看到的不一样 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 2025 – 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">true</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">57k</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">3:27</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+</body>
+</html>

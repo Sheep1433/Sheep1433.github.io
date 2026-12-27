@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: dark)"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/favicon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"sheep1433.github.io","root":"/","images":"/images","scheme":"Gemini","darkmode":true,"version":"8.27.0","exturl":false,"sidebar":{"position":"right","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"atom-one-light","dark":"atom-one-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac"},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":false,"prism":false,"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="从工具清单、注册协议和执行链路出发，梳理 Noesis V2 的工具设计及其取舍。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="工具定义只是起点：Noesis 如何控制一次 Agent 调用">
+<meta property="og:url" content="https://sheep1433.github.io/2026/12/06/Agent%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1-%E4%B8%80%E6%AC%A1%E8%B0%83%E7%94%A8%E4%BB%8E%E6%A8%A1%E5%9E%8B%E5%88%B0%E8%90%BD%E7%9B%98/index.html">
+<meta property="og:site_name" content="浪迹天涯">
+<meta property="og:description" content="从工具清单、注册协议和执行链路出发，梳理 Noesis V2 的工具设计及其取舍。">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-06T10:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-06T13:06:24.166Z">
+<meta property="article:author" content="Sheep">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="工具调用">
+<meta property="article:tag" content="Noesis">
+<meta property="article:tag" content="架构">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://sheep1433.github.io/2026/12/06/Agent%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1-%E4%B8%80%E6%AC%A1%E8%B0%83%E7%94%A8%E4%BB%8E%E6%A8%A1%E5%9E%8B%E5%88%B0%E8%90%BD%E7%9B%98/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://sheep1433.github.io/2026/12/06/Agent%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1-%E4%B8%80%E6%AC%A1%E8%B0%83%E7%94%A8%E4%BB%8E%E6%A8%A1%E5%9E%8B%E5%88%B0%E8%90%BD%E7%9B%98/","path":"2026/12/06/Agent工具设计-一次调用从模型到落盘/","title":"工具定义只是起点：Noesis 如何控制一次 Agent 调用"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>工具定义只是起点：Noesis 如何控制一次 Agent 调用 | 浪迹天涯</title>
+  
+
+
+
+
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  
+
+  <script class="next-config" data-name="mermaid" type="application/json">{"enable":true,"theme":{"light":"default","dark":"dark"},"js":{"url":"https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.10.1/mermaid.min.js","integrity":"sha256-BmQmdWDS8X2OTbrwELWK366LV6escyWhHHe0XCTU/Hk="}}</script>
+  <script src="/js/third-party/tags/mermaid.js" defer></script>
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">浪迹天涯</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Agent 应用开发与个人知识沉淀</p>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-首页"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-分类"><a href="/categories" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-归档"><a href="/archives" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-标签"><a href="/tags" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-关于"><a href="/about" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li>
+  </ul>
+</nav>
+
+
+
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BC%9A%E8%AF%9D%E5%85%A5%E5%8F%A3%E5%86%B3%E5%AE%9A%E6%A8%A1%E5%9E%8B%E8%83%BD%E7%9C%8B%E5%88%B0%E5%93%AA%E4%BA%9B%E5%B7%A5%E5%85%B7"><span class="nav-number">1.</span> <span class="nav-text">会话入口决定模型能看到哪些工具</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%B7%A5%E5%85%B7%E5%8D%8F%E8%AE%AE%E6%8A%8A%E5%8F%82%E6%95%B0%E3%80%81%E6%9D%83%E9%99%90%E5%92%8C%E6%89%A7%E8%A1%8C%E7%BA%A6%E5%AE%9A%E6%94%BE%E5%9C%A8%E4%B8%80%E8%B5%B7"><span class="nav-number">2.</span> <span class="nav-text">工具协议把参数、权限和执行约定放在一起</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%B3%A8%E5%86%8C%E6%97%B6%E5%9B%BA%E5%AE%9A%E6%A8%A1%E5%9E%8B%E7%9C%8B%E5%88%B0%E7%9A%84%E5%8F%82%E6%95%B0%E5%AE%9A%E4%B9%89"><span class="nav-number">2.1.</span> <span class="nav-text">注册时固定模型看到的参数定义</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E6%AC%A1%E5%B7%A5%E5%85%B7%E8%B0%83%E7%94%A8%E7%BB%8F%E8%BF%87%E5%90%8C%E4%B8%80%E6%9D%A1%E6%89%A7%E8%A1%8C%E8%B7%AF%E5%BE%84"><span class="nav-number">3.</span> <span class="nav-text">一次工具调用经过同一条执行路径</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E9%87%8D%E5%90%AF%E6%81%A2%E5%A4%8D%E6%97%B6%E5%85%88%E7%9C%8B%E5%B7%A5%E5%85%B7%E8%83%BD%E5%90%A6%E9%87%8D%E6%94%BE"><span class="nav-number">3.1.</span> <span class="nav-text">重启恢复时先看工具能否重放</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%B9%B6%E5%8F%91%E5%92%8C%E9%87%8D%E8%AF%95%E7%94%B1%E5%B7%A5%E5%85%B7%E6%98%BE%E5%BC%8F%E9%80%89%E6%8B%A9"><span class="nav-number">4.</span> <span class="nav-text">并发和重试由工具显式选择</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%95%BF%E5%91%BD%E4%BB%A4%E5%92%8C%E5%AD%90%E4%BB%A3%E7%90%86%E8%A2%AB%E5%BB%BA%E6%A8%A1%E4%B8%BA%E5%8F%AF%E6%9F%A5%E8%AF%A2%E4%BB%BB%E5%8A%A1"><span class="nav-number">5.</span> <span class="nav-text">长命令和子代理被建模为可查询任务</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%B7%A5%E5%85%B7%E7%BB%93%E6%9E%9C%E5%A5%91%E7%BA%A6%E5%85%BC%E9%A1%BE%E6%A8%A1%E5%9E%8B%E4%B8%8A%E4%B8%8B%E6%96%87%E3%80%81%E7%95%8C%E9%9D%A2%E5%92%8C%E6%81%A2%E5%A4%8D"><span class="nav-number">6.</span> <span class="nav-text">工具结果契约兼顾模型上下文、界面和恢复</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%BD%93%E5%89%8D%E6%9E%B6%E6%9E%84%E9%80%82%E5%90%88%E4%B8%AA%E4%BA%BA%E8%BF%90%E8%A1%8C%E6%97%B6%E7%9A%84%E5%8F%96%E8%88%8D"><span class="nav-number">7.</span> <span class="nav-text">当前架构适合个人运行时的取舍</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8F%82%E8%80%83%E5%9F%BA%E7%BA%BF"><span class="nav-number">8.</span> <span class="nav-text">参考基线</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8F%82%E8%80%83%E8%B5%84%E6%96%99"><span class="nav-number">9.</span> <span class="nav-text">参考资料</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="Sheep"
+      src="https://github.com/Sheep1433.png">
+  <p class="site-author-name" itemprop="name">Sheep</p>
+  <div class="site-description" itemprop="description">Agent 应用开发、后端技术、个人知识沉淀的技术博客</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">11</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">4</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">33</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/Sheep1433" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;Sheep1433" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:hnzzq123@gmail.com" title="Email → mailto:hnzzq123@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>Email</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://sheep1433.github.io/2026/12/06/Agent%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1-%E4%B8%80%E6%AC%A1%E8%B0%83%E7%94%A8%E4%BB%8E%E6%A8%A1%E5%9E%8B%E5%88%B0%E8%90%BD%E7%9B%98/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="https://github.com/Sheep1433.png">
+      <meta itemprop="name" content="Sheep">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="浪迹天涯">
+      <meta itemprop="description" content="Agent 应用开发、后端技术、个人知识沉淀的技术博客">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="工具定义只是起点：Noesis 如何控制一次 Agent 调用 | 浪迹天涯">
+      <meta itemprop="description" content="从工具清单、注册协议和执行链路出发，梳理 Noesis V2 的工具设计及其取舍。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          工具定义只是起点：Noesis 如何控制一次 Agent 调用
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-06 18:00:00 / 修改时间：21:06:24" itemprop="dateCreated datePublished" datetime="2026-12-06T18:00:00+08:00">2026-12-06</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/Agent-%E5%B7%A5%E7%A8%8B/" itemprop="url" rel="index"><span itemprop="name">Agent 工程</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="far fa-eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>4.2k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>15 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">从工具清单、注册协议和执行链路出发，梳理 Noesis V2 的工具设计及其取舍。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>一个编码任务可能先读文件，再改文件，最后运行命令。模型看到的是三条工具调用；运行时必须保证每条调用都找到正确实现、参数有效、权限允许，而且失败后不会把不完整结果误当成功。</p>
+<p>Noesis V2 让工具自己描述参数、审批等级、重放和并发属性；共享执行器负责按同一条路径校验、授权、调度和记账。会话装配器再决定哪些工具进入模型的工具清单。</p>
+<p>下面沿一条 <code>edit</code> 调用看清这套边界：工具有哪些，执行器做什么，以及哪些能力只在特定会话里出现。</p>
+<span id="more"></span>
+
+<pre>
+<code class="mermaid">
+
+sequenceDiagram
+    participant U as 用户
+    participant C as 会话装配
+    participant M as 模型
+    participant R as ToolRunner
+    participant T as 工具实现
+    participant J as 会话日志
+    participant A as 会话产物目录
+    U-&gt;&gt;C: t0 创建 task 会话并选择能力
+    C-&gt;&gt;R: t1 注册工具与参数校验器
+    R-&gt;&gt;M: 发送本轮工具 schema
+    M-&gt;&gt;R: t2 返回 edit(path, old_text, new_text)
+    R-&gt;&gt;R: t3 查找工具、校验参数、运行前置钩子
+    R-&gt;&gt;R: 按权限档位和工具等级决定执行、询问或拒绝
+    R-&gt;&gt;U: 需要时发送审批请求
+    U-&gt;&gt;R: t4 批准
+    R-&gt;&gt;T: t5 执行 edit
+    T-&gt;&gt;A: 条件满足时保存文件快照
+    R-&gt;&gt;J: t6 归一化并提交工具结果
+    R-&gt;&gt;M: 将结果加入下一轮上下文
+</code>
+</pre>
+
+<p>图中 <code>edit</code> 是一次需要确认的调用。<code>read</code> 可能不需要审批；<code>ask_user</code> 即使处于完全访问档也必须等待用户回答。下面会分别看文件工具和交互工具的声明差别。</p>
+<h2 id="会话入口决定模型能看到哪些工具"><a href="#会话入口决定模型能看到哪些工具" class="headerlink" title="会话入口决定模型能看到哪些工具"></a>会话入口决定模型能看到哪些工具</h2><p><code>SessionConfig</code> 的 <code>chat</code> 和 <code>task</code> 是两种不同的能力边界。<code>chat</code> 不装配文件系统和命令工具；<code>task</code> 装配编码工具，并可再按开关加入知识库、记忆、联网、浏览器等能力。对模型来说，某个工具只有进入本次会话的 <code>Toolset</code>，才会出现在工具 schema 列表里。</p>
+<p>task 的基础工具按用途分组如下：</p>
+<ul>
+<li>文件查看与搜索：<code>read</code>、<code>grep</code>、<code>glob</code>、<code>view_image</code>。</li>
+<li>文件修改：<code>write</code>、<code>edit</code>。</li>
+<li>命令执行与后台任务：<code>bash</code>、<code>job_output</code>、<code>job_list</code>、<code>job_kill</code>。</li>
+<li>用户与任务交互：<code>ask_user</code>、<code>write_todos</code>。</li>
+<li>子代理派发：<code>subagent</code>。</li>
+</ul>
+<p>文件查看、搜索、编辑、命令执行分别有专用工具。这样模型可以用 <code>edit</code> 表达一次精确文本替换，让运行时检查文件状态并返回结构化 diff；需要运行项目命令时再调用 Bash。两者都能改变工作区，但验证、审批和结果字段不同。</p>
+<p>配置中的基础任务清单在 <code>packages/noesis-core/src/noesis_agent/config.py</code>。能力装配在 <code>capabilities/src/noesis_assembly/core.py</code>。</p>
+<p>可选能力模块把不同领域的操作注册为工具：</p>
+<ul>
+<li>知识库：<code>kb_search</code>、<code>list_knowledge_bases</code>、<code>get_knowledge_document</code>。</li>
+<li>记忆：<code>search_memory</code>、<code>read_memory</code>、<code>memory_save</code>、<code>memory_correct</code>。</li>
+<li>联网：<code>web_search</code> 和 <code>web_fetch</code>。</li>
+<li>其他可选能力：浏览器、定时任务、历史记录、外部执行器和 MCP。</li>
+</ul>
+<p>这些能力的操作对象也不同：浏览器工具操作页面，定时任务工具管理未来投递的回合，历史工具搜索已有会话，外部执行器把工作委派给当前电脑安装的其他编码 Agent，MCP 则暴露服务器提供的远端函数。名字都出现在模型工具表里，但每项能力有独立装配条件和运行时依赖。</p>
+<p>知识库、记忆和联网由会话开关控制；浏览器只在启用浏览器能力的 task 会话装配；MCP 只在 task 会话加载所选服务器；后台任务与交互工具也由 task 能力面提供。开关关闭、服务未配置或能力装配失败时，对应工具不会进入当前会话。</p>
+<p>工具数量会随会话配置变化。更实际的问题是：这次模型请求到底带了哪些 schema？<code>build_toolset</code> 返回后，<code>Toolset.schemas()</code> 才是当前会话交给模型的工具说明。工具未装配时，模型无法调用；工具已装配但运行期掉线时，模型仍可见 schema，执行器返回不可用错误。</p>
+<p>这样模型每轮接触的工具表就限定在会话需要的范围内。用户改变工具开关后，需要在回合边界重建工具面；装配失败也必须有明确的降级结果，避免模型继续调用旧 schema 中的能力。</p>
+<h2 id="工具协议把参数、权限和执行约定放在一起"><a href="#工具协议把参数、权限和执行约定放在一起" class="headerlink" title="工具协议把参数、权限和执行约定放在一起"></a>工具协议把参数、权限和执行约定放在一起</h2><p>内置工具和知识库、记忆、MCP 等能力工具都实现统一的工具协议（<code>AgentTool</code>）。每个实现提供名称、描述、JSON Schema 参数定义、执行函数，以及权限和恢复相关的声明。</p>
+<p>下面只展示本文会用到的字段；完整协议还声明结果详情格式、卡片类型、模型上下文投影和重试策略。</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">class</span> <span class="title class_">AgentTool</span>(<span class="title class_ inherited__">ABC</span>):</span><br><span class="line">    name: <span class="built_in">str</span></span><br><span class="line">    description: <span class="built_in">str</span></span><br><span class="line">    parameters: <span class="built_in">dict</span>[<span class="built_in">str</span>, <span class="type">Any</span>]</span><br><span class="line">    result_details_schema: <span class="built_in">dict</span>[<span class="built_in">str</span>, <span class="type">Any</span>] | <span class="literal">None</span> = <span class="literal">None</span></span><br><span class="line">    result_card_kind: <span class="built_in">str</span> = <span class="string">&quot;generic&quot;</span></span><br><span class="line">    replay: <span class="built_in">str</span> = <span class="string">&quot;never&quot;</span></span><br><span class="line">    must_ask: <span class="built_in">bool</span> = <span class="literal">False</span></span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">approval_level</span>(<span class="params">self, params</span>) -&gt; ApprovalLevel:</span><br><span class="line">        <span class="keyword">return</span> <span class="string">&quot;confirm&quot;</span></span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">is_concurrency_safe</span>(<span class="params">self, params</span>) -&gt; <span class="built_in">bool</span>:</span><br><span class="line">        <span class="keyword">return</span> <span class="literal">False</span></span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">present_call</span>(<span class="params">self, params</span>) -&gt; <span class="built_in">dict</span>[<span class="built_in">str</span>, <span class="type">Any</span>]:</span><br><span class="line">        <span class="keyword">return</span> &#123;<span class="string">&quot;card_kind&quot;</span>: <span class="string">&quot;generic&quot;</span>, <span class="string">&quot;title&quot;</span>: <span class="variable language_">self</span>.name&#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">project_context_content</span>(<span class="params">self, result</span>) -&gt; <span class="built_in">str</span> | <span class="literal">None</span>:</span><br><span class="line">        <span class="keyword">return</span> <span class="literal">None</span></span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">retry_policy</span>(<span class="params">self, params</span>) -&gt; ToolRetryPolicy | <span class="literal">None</span>:</span><br><span class="line">        <span class="keyword">return</span> <span class="literal">None</span></span><br><span class="line"></span><br><span class="line">    <span class="keyword">async</span> <span class="keyword">def</span> <span class="title function_">execute</span>(<span class="params">self, tool_call_id, params, signal, on_update</span>) -&gt; ToolResult:</span><br><span class="line">        ...</span><br></pre></td></tr></table></figure>
+
+<p>这里的默认值朝保守方向设置：没有说明可并发，就独占执行；没有说明能安全重放，进程恢复后就不自动重跑；没有声明为只读的工具默认需要确认。<code>ask_user</code> 通过 <code>must_ask</code> 表明它总要等待人工输入。</p>
+<p>看几个实现就能读出这套协议的用途。<code>ReadTool</code> 的等级是 <code>safe</code>，重放标记为 <code>safe</code>；<code>WriteTool</code> 和 <code>EditTool</code> 的等级是 <code>confirm</code>，重放标记为 <code>never</code>；Bash 的审批等级根据后端判断，命令本身不参与分类。知识库搜索和记忆搜索也实现同一个协议，因此共享执行器不需要区分它们来自核心工具还是可选能力。</p>
+<p>这套协议让共享执行器不用为每个工具写一个分支。新增工具仍要选清楚自己的属性；若只实现执行函数而没有解释重放、并发和审批语义，它就会继承保守默认值。</p>
+<h3 id="注册时固定模型看到的参数定义"><a href="#注册时固定模型看到的参数定义" class="headerlink" title="注册时固定模型看到的参数定义"></a>注册时固定模型看到的参数定义</h3><p><code>Toolset.register</code> 在工具注册时复制参数 schema、编译参数校验器，再一次性提交这一批工具。重复名称和无效 schema 会在注册阶段失败。模型拿到的参数说明与运行时用于校验的定义来自同一份注册快照。工具可以声明结果详情 schema，注册时也会编译对应校验器；执行器之后用它验证 <code>details</code>，不会要求每个工具把自己的结果字段逻辑写进核心循环。</p>
+<p>模型生成工具调用后，执行器会先查工具是否存在、是否被标记为不可用，然后校验参数。<code>before_tool_call</code> 扩展允许拒绝或改写参数；如果参数被改写，执行器再次校验，再进入授权阶段。工具执行前还会对最终参数做校验，避免审批应答或扩展改写后的值绕过 schema。</p>
+<p>以 <code>edit</code> 为例，模型交给执行器的是路径、旧文本和新文本。Schema 检查字段类型和必填项；<code>EditTool</code> 再检查文件存在、目标路径在授权目录内、旧文本只匹配一次、文件在读取后没有被其他操作修改。需要审批的档位中，用户批准只放行这次调用；其他档位按各自策略执行或拒绝。工具执行时仍会做路径和文件状态检查，检查通过后才写入文件并产生 diff 详情。</p>
+<p>MCP 服务器掉线时，Noesis 可以保留工具名和 schema，同时把该工具标记为不可用。模型仍可能尝试调用它，但执行器会返回 <code>TOOL_UNAVAILABLE</code>。保留 schema 可以避免一次短暂断连改变整张工具表；代价是模型会看到一项暂时不能工作的能力。</p>
+<p>MCP 还有一层执行边界差异：本地工具由 Noesis 直接调用实现；MCP 工具则通过外部服务器协议请求远端能力。它们遵循相同的调用结果协议，授权等级和重放策略仍由 Noesis 管理，但远端执行过程并不因此进入本地 Bash 的 Seatbelt 或 Bubblewrap 沙箱。</p>
+<h2 id="一次工具调用经过同一条执行路径"><a href="#一次工具调用经过同一条执行路径" class="headerlink" title="一次工具调用经过同一条执行路径"></a>一次工具调用经过同一条执行路径</h2><p><code>ToolRunner._prepare_tool_call</code> 负责解析、校验和前置策略；<code>_authorize_tool_call</code> 统一处理权限；执行器随后根据并发属性调度，最终由 <code>_execute_now</code> 调用具体工具。主链路不按 <code>read</code>、<code>edit</code> 或 <code>bash</code> 分别复制一套校验流程。</p>
+<p>把过程写成一条调用记录，大致是：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">tool_call_started(edit)</span><br><span class="line">before_tool_call → 参数二次校验</span><br><span class="line">approval_requested(edit)       # 仅当当前权限决定 ask</span><br><span class="line">approval_resolved(approve)     # 用户批准</span><br><span class="line">tool_call_progress(...)        # 可能没有</span><br><span class="line">tool_call_result(edit, details)</span><br><span class="line">tool_call_completed(edit)</span><br></pre></td></tr></table></figure>
+
+<p>这段顺序来自 <code>tool_exec.py</code> 中的准备、授权、执行和结果提交路径。排查一次调用时，可以先确认是否出现 <code>tool_call_started</code>，再看是否产生审批事件，最后区分工具返回错误、进程启动失败和命令非零退出。</p>
+<p><code>ask</code> 分支还要多走一段往返：执行器先写入待决审批记录，再发 <code>ApprovalRequested</code> 事件；用户响应后写入审批结算记录，工具参数才进入正式执行。普通 <code>edit</code> 的回答只有批准或拒绝，<code>ask_user</code> 则把用户的回答内容注入工具参数。两种交互复用事件与等待通道，但工具语义仍不同。</p>
+<p>审批决策只负责回答“这次调用能否启动”。比如 <code>write</code> 与 <code>edit</code> 是 <code>confirm</code>，Bash 的等级取决于执行后端，MCP 工具是 <code>dangerous</code>，<code>ask_user</code> 则始终必须询问。<code>sandboxed_auto</code> 在真实沙箱中允许 <code>confirm</code>，拒绝 <code>dangerous</code>；没有沙箱时危险 Bash 转为询问，有审批通道才会等待。用户批准后，工具仍受路径检查、Seatbelt 或 Bubblewrap 等实际执行边界约束。</p>
+<p>这种分层明确批准的作用范围：它允许本次调用继续，路径检查、沙箱和工具输入约束仍在执行阶段生效。</p>
+<h3 id="重启恢复时先看工具能否重放"><a href="#重启恢复时先看工具能否重放" class="headerlink" title="重启恢复时先看工具能否重放"></a>重启恢复时先看工具能否重放</h3><p>工具的 <code>replay</code> 决定恢复时能否重放尚未闭合的调用。只读的 <code>read</code>、<code>grep</code>、<code>glob</code> 等工具显式声明 <code>safe</code>；文件修改、Bash 和远端 MCP 默认 <code>never</code>。如果进程在调用尚未完成时退出，恢复逻辑会重新评估当前权限，再检查工具是否允许重放。</p>
+<p>遇到 <code>replay=&quot;never&quot;</code>，Noesis 会把“未重放”作为工具错误交回模型，避免假设旧进程没有产生副作用。用户可能需要手动检查命令执行到哪一步；自动重跑则可能重复安装、提交或发送请求。工具作者要根据副作用是否可观察来选择重放策略。</p>
+<h2 id="并发和重试由工具显式选择"><a href="#并发和重试由工具显式选择" class="headerlink" title="并发和重试由工具显式选择"></a>并发和重试由工具显式选择</h2><p>工具默认不能与同批调用并行。<code>Toolset.is_concurrency_safe</code> 会先校验参数，再询问工具是否允许并发；只有相邻的一组安全调用才会并行派发。文件写入、命令和未知工具沿用串行路径，避免并发修改相同状态。</p>
+<p>即使两次 <code>read</code> 都声明可并发，执行器仍受 <code>max_parallel_tool_calls</code> 上限约束。它先按模型返回顺序授权，再对仍然安全的一段调用分批并发执行，结果仍按原有顺序提交给上下文。并行只改变等待关系，不改变模型给出的工具调用先后次序。</p>
+<p>重试也默认关闭。工具只有声明 <code>retry_policy</code> 才能重试，并要列出可重试的错误、次数和退避上限。联网搜索和网页获取可以对限流、服务端错误、超时等瞬态故障有限重试；<code>write</code>、<code>edit</code>、Bash 和 MCP 不会默认重试，因为第一次调用可能已经产生副作用。</p>
+<p>选择权交给工具，是因为执行器无法仅凭错误码判断重复一次是否安全。代价是新增工具作者必须认真声明“可并发”和“可重试”，否则性能会偏保守；这比默认并行后重复写入更容易解释和恢复。</p>
+<h2 id="长命令和子代理被建模为可查询任务"><a href="#长命令和子代理被建模为可查询任务" class="headerlink" title="长命令和子代理被建模为可查询任务"></a>长命令和子代理被建模为可查询任务</h2><p><code>bash</code> 可以启动前台命令，也可以创建后台任务。前台等待超过配置时限后，符合条件的命令可以转为后台任务；<code>job_list</code>、<code>job_output</code> 和 <code>job_kill</code> 让模型和用户继续查询输出或停止任务。长任务因此不必一直占着一次前台工具调用。</p>
+<p><code>subagent</code> 也走工具调用协议，执行对象是一个独立会话。主会话可以等待结果，也可以让子代理在后台运行，再通过任务工具查看或停止。核心循环通过工具注册连接子代理运行时，没有为子代理另写一套调度路径。</p>
+<p>长任务状态由运行时管理，模型上下文保留任务编号和结果读取入口。调用方需要继续查询状态；同一会话的工具输出也要跟后台任务区分，避免把“已启动”记成“已完成”。</p>
+<h2 id="工具结果契约兼顾模型上下文、界面和恢复"><a href="#工具结果契约兼顾模型上下文、界面和恢复" class="headerlink" title="工具结果契约兼顾模型上下文、界面和恢复"></a>工具结果契约兼顾模型上下文、界面和恢复</h2><p>工具返回 <code>ToolResult</code>，其中 <code>content</code> 是模型阅读的文本，<code>details</code> 是供界面和程序使用的结构化结果字段。几类结果常见内容如下：</p>
+<ul>
+<li>文件修改：目标路径、变更类型和 diff。</li>
+<li>Bash：退出码、后台任务编号或完整输出的位置。</li>
+<li>知识库：命中的片段和来源引用。</li>
+</ul>
+<p>工具结果进入上下文前，执行器会经过统一整理：检查结果详情、补充界面卡片类型（<code>card_kind</code>）、移除不可序列化字段，并限制可持久化详情的体积。超长命令输出另有统一预算，完整内容可外置到产物文件，模型上下文只保留受控片段和读取线索。需要时，工具还可以通过模型上下文投影方法（<code>project_context_content</code>）提供更短的结果文本。</p>
+<p><code>content</code> 负责让模型继续工作，<code>details</code> 负责有界的结构化呈现，外置产物保存过长原文。三者用途不同；执行器固定整理时机，工具提供字段，统一持久化规则仍由执行器管理。</p>
+<h2 id="当前架构适合个人运行时的取舍"><a href="#当前架构适合个人运行时的取舍" class="headerlink" title="当前架构适合个人运行时的取舍"></a>当前架构适合个人运行时的取舍</h2><p>Noesis 把工具执行集中在一个 <code>ToolRunner</code>，工具能力通过 <code>AgentTool</code> 协议注册，能力件负责提供知识库、记忆、联网、浏览器、子代理和 MCP 等工具。单用户本地运行时因此可以复用同一套授权和结果处理逻辑。</p>
+<p>工具注册和运行时状态由当前会话进程持有；后台任务与会话日志、产物目录协同工作。这个选择降低个人部署时的运维和依赖成本，也限定了部署边界：多实例共享队列、跨进程任务认领和集中式工具注册，不属于当前 V2 能力。</p>
+<p>读代码时可以按一条路径继续：从 <code>capabilities/src/noesis_assembly/core.py::build_toolset</code> 看工具如何进入会话；从 <code>packages/noesis-core/src/noesis_agent/tools/tools.py::AgentTool</code> 与 <code>Toolset.register</code> 看工具协议和注册快照；从 <code>packages/noesis-core/src/noesis_agent/tools/tool_exec.py::ToolRunner</code> 看参数、审批、调度和结果提交；再选择 <code>builtins.py</code>、<code>noesis_kb/tool.py</code> 或 <code>noesis_memory/tool.py</code> 看具体工具如何兑现协议。每一层回答一个不同的问题：模型能看见什么、一次调用如何被管理、具体能力如何执行。</p>
+<h2 id="参考基线"><a href="#参考基线" class="headerlink" title="参考基线"></a>参考基线</h2><ul>
+<li><a target="_blank" rel="noopener" href="https://openai.github.io/openai-agents-python/tools/">OpenAI Agents SDK：Tools</a>：用于对照工具定义与审批回调如何分层；本文只借鉴“工具能力与调用批准分别表达”的观察点，不照搬 SDK 的运行时接口。</li>
+<li><a target="_blank" rel="noopener" href="https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2025-06-18/server/tools.mdx">Model Context Protocol：Tools 规范</a>：用于检查外部工具的发现、调用与结果协议；Noesis 的 MCP 工具通过协议接入，但本地 <code>AgentTool</code> 还承担权限、重放与上下文投影约定。</li>
+<li><a target="_blank" rel="noopener" href="https://developers.openai.com/api/docs/guides/agents/define-agents">OpenAI Agents：Define agents</a>：用于校准工具面和 Agent 分工的边界；本文保留文件、搜索、后台任务等直接工具，没有把每类能力都拆成一个 Agent。</li>
+</ul>
+<h2 id="参考资料"><a href="#参考资料" class="headerlink" title="参考资料"></a>参考资料</h2><ul>
+<li><a href="../../../../../code/noesis-v2/packages/noesis-core/src/noesis_agent/tools/tools.py">Noesis V2 源码：AgentTool 与 Toolset</a></li>
+<li><a href="../../../../../code/noesis-v2/packages/noesis-core/src/noesis_agent/tools/tool_exec.py">Noesis V2 源码：工具执行器</a></li>
+<li><a href="../../../../../code/noesis-v2/capabilities/src/noesis_assembly/core.py">Noesis V2 源码：工具装配</a></li>
+<li><a target="_blank" rel="noopener" href="https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2025-06-18/server/tools.mdx">MCP 官方工具规范</a></li>
+</ul>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          
+
+<div class="post-copyright">
+<ul>
+  <li class="post-copyright-author">
+      <strong>原作者： </strong>三岁浪迹天涯
+  </li>
+  <li class="post-copyright-link">
+      <strong>本文链接：</strong>
+      <a href="https://sheep1433.github.io/2026/12/06/Agent%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1-%E4%B8%80%E6%AC%A1%E8%B0%83%E7%94%A8%E4%BB%8E%E6%A8%A1%E5%9E%8B%E5%88%B0%E8%90%BD%E7%9B%98/" title="工具定义只是起点：Noesis 如何控制一次 Agent 调用">https://sheep1433.github.io/2026/12/06/Agent工具设计-一次调用从模型到落盘/</a>
+  </li>
+  <li class="post-copyright-license">
+      <strong>版权声明： </strong>本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" rel="noopener" target="_blank"><i class="fab fa-fw fa-creative-commons"></i>BY-NC-SA</a> 许可协议。转载请注明出处！
+  </li>
+</ul>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+              <a href="/tags/%E5%B7%A5%E5%85%B7%E8%B0%83%E7%94%A8/" rel="tag"># 工具调用</a>
+              <a href="/tags/Noesis/" rel="tag"># Noesis</a>
+              <a href="/tags/%E6%9E%B6%E6%9E%84/" rel="tag"># 架构</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/06/Noesis%E6%9D%83%E9%99%90%E4%B8%8E%E6%B2%99%E7%AE%B1%E6%BA%90%E7%A0%81%E8%A7%A3%E6%9E%90/" rel="prev" title="Agent 能执行命令之后，谁来限制这条命令">
+                  <i class="fa fa-angle-left"></i> Agent 能执行命令之后，谁来限制这条命令
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 2025 – 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">true</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">57k</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">3:27</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+</body>
+</html>
