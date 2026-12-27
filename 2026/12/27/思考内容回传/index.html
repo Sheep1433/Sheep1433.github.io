@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: dark)"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/favicon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"sheep1433.github.io","root":"/","images":"/images","scheme":"Gemini","darkmode":true,"version":"8.27.0","exturl":false,"sidebar":{"position":"right","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"atom-one-light","dark":"atom-one-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac"},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":false,"prism":false,"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="从 Noesis 的思考内容回传实现出发，讨论多轮 Agent 中的 reasoning 状态、前缀缓存、KV 分叉，以及历史思考的保留与清理。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="思考内容回传：多轮 Agent 中的 Reasoning 与 Prefix Cache">
+<meta property="og:url" content="https://sheep1433.github.io/2026/12/27/%E6%80%9D%E8%80%83%E5%86%85%E5%AE%B9%E5%9B%9E%E4%BC%A0/index.html">
+<meta property="og:site_name" content="浪迹天涯">
+<meta property="og:description" content="从 Noesis 的思考内容回传实现出发，讨论多轮 Agent 中的 reasoning 状态、前缀缓存、KV 分叉，以及历史思考的保留与清理。">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-27T11:44:00.000Z">
+<meta property="article:modified_time" content="2026-12-27T12:29:39.982Z">
+<meta property="article:author" content="Sheep">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="上下文管理">
+<meta property="article:tag" content="Reasoning">
+<meta property="article:tag" content="Prompt Cache">
+<meta property="article:tag" content="LiteLLM">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://sheep1433.github.io/2026/12/27/%E6%80%9D%E8%80%83%E5%86%85%E5%AE%B9%E5%9B%9E%E4%BC%A0/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://sheep1433.github.io/2026/12/27/%E6%80%9D%E8%80%83%E5%86%85%E5%AE%B9%E5%9B%9E%E4%BC%A0/","path":"2026/12/27/思考内容回传/","title":"思考内容回传：多轮 Agent 中的 Reasoning 与 Prefix Cache"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>思考内容回传：多轮 Agent 中的 Reasoning 与 Prefix Cache | 浪迹天涯</title>
+  
+
+
+
+
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  
+
+  <script class="next-config" data-name="mermaid" type="application/json">{"enable":true,"theme":{"light":"default","dark":"dark"},"js":{"url":"https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.10.1/mermaid.min.js","integrity":"sha256-BmQmdWDS8X2OTbrwELWK366LV6escyWhHHe0XCTU/Hk="}}</script>
+  <script src="/js/third-party/tags/mermaid.js" defer></script>
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">浪迹天涯</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Agent 应用开发与个人知识沉淀</p>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-首页"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-分类"><a href="/categories" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-归档"><a href="/archives" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-标签"><a href="/tags" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-关于"><a href="/about" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li>
+  </ul>
+</nav>
+
+
+
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-1"><a class="nav-link" href="#%E6%80%9D%E8%80%83%E5%86%85%E5%AE%B9%E5%9B%9E%E4%BC%A0%EF%BC%9A%E5%A4%9A%E8%BD%AE-Agent-%E4%B8%AD%E7%9A%84-Reasoning-%E4%B8%8E-Prefix-Cache"><span class="nav-number">1.</span> <span class="nav-text">思考内容回传：多轮 Agent 中的 Reasoning 与 Prefix Cache</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%80%9D%E8%80%83%E5%86%85%E5%AE%B9%E5%88%B0%E5%BA%95%E5%AD%98%E5%9C%A8%E5%93%AA%E5%84%BF"><span class="nav-number">1.1.</span> <span class="nav-text">思考内容到底存在哪儿</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#Agent-%E7%9A%84%E4%B8%80%E8%BD%AE%E5%AF%B9%E8%AF%9D%E4%BB%80%E4%B9%88%E6%97%B6%E5%80%99%E6%89%8D%E7%AE%97%E7%BB%93%E6%9D%9F"><span class="nav-number">1.2.</span> <span class="nav-text">Agent 的一轮对话什么时候才算结束</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#Reasoning-%E4%B8%8D%E4%B8%80%E5%AE%9A%E6%98%AF%E4%B8%80%E6%AE%B5%E6%96%87%E6%9C%AC"><span class="nav-number">1.3.</span> <span class="nav-text">Reasoning 不一定是一段文本</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%88%A0%E9%99%A4-reasoning-%E5%90%8E%EF%BC%8C%E7%BC%93%E5%AD%98%E8%BF%98%E8%83%BD%E5%91%BD%E4%B8%AD%E5%A4%9A%E5%B0%91"><span class="nav-number">1.4.</span> <span class="nav-text">删除 reasoning 后，缓存还能命中多少</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E8%83%BD%E7%9B%B4%E6%8E%A5%E6%8A%8A%E4%B8%AD%E9%97%B4%E7%9A%84-KV-%E5%88%A0%E6%8E%89"><span class="nav-number">1.4.1.</span> <span class="nav-text">为什么不能直接把中间的 KV 删掉</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%B7%A5%E5%85%B7%E8%B0%83%E7%94%A8%E4%B8%AD%E7%9A%84-reasoning-%E5%9B%9E%E4%BC%A0"><span class="nav-number">1.4.2.</span> <span class="nav-text">工具调用中的 reasoning 回传</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%BC%93%E5%AD%98%E5%91%BD%E4%B8%AD%E7%8E%87%E4%B8%8B%E9%99%8D%EF%BC%8C%E6%9C%AA%E5%BF%85%E6%84%8F%E5%91%B3%E7%9D%80%E6%88%90%E6%9C%AC%E5%A2%9E%E5%8A%A0"><span class="nav-number">1.5.</span> <span class="nav-text">缓存命中率下降，未必意味着成本增加</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E6%AC%A1%E5%AE%9E%E9%99%85%E7%9A%84%E7%BC%93%E5%AD%98%E7%BB%9F%E8%AE%A1"><span class="nav-number">1.6.</span> <span class="nav-text">一次实际的缓存统计</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%B5%81%E5%BC%8F%E5%93%8D%E5%BA%94%E9%87%8C%E5%AE%B9%E6%98%93%E6%BC%8F%E6%8E%89%E7%9A%84%E4%B8%9C%E8%A5%BF"><span class="nav-number">1.7.</span> <span class="nav-text">流式响应里容易漏掉的东西</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%88%87%E6%8D%A2%E6%A8%A1%E5%9E%8B%E6%97%B6%EF%BC%8C%E5%8E%86%E5%8F%B2%E6%80%9D%E8%80%83%E6%80%8E%E4%B9%88%E5%A4%84%E7%90%86"><span class="nav-number">1.8.</span> <span class="nav-text">切换模型时，历史思考怎么处理</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#LiteLLM-%E8%83%BD%E5%A4%84%E7%90%86%E5%A4%9A%E5%B0%91"><span class="nav-number">1.8.1.</span> <span class="nav-text">LiteLLM 能处理多少</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#Noesis-%E9%87%8C%E7%9A%84%E5%AE%9E%E7%8E%B0"><span class="nav-number">1.9.</span> <span class="nav-text">Noesis 里的实现</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%A0%B9%E6%8D%AE%E6%A8%A1%E5%9E%8B%E6%9D%A5%E6%BA%90%E5%86%B3%E5%AE%9A%E6%98%AF%E5%90%A6%E5%9B%9E%E4%BC%A0"><span class="nav-number">1.9.1.</span> <span class="nav-text">根据模型来源决定是否回传</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%B7%AF%E7%94%B1%E4%BF%A1%E6%81%AF%E7%9A%84%E6%9D%A5%E6%BA%90"><span class="nav-number">1.9.2.</span> <span class="nav-text">路由信息的来源</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%B5%81%E5%BC%8F%E5%93%8D%E5%BA%94%E4%B8%8E%E5%8E%86%E5%8F%B2%E6%8F%90%E4%BA%A4"><span class="nav-number">1.9.3.</span> <span class="nav-text">流式响应与历史提交</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9E%E4%BC%A0-reasoning-%E5%88%B0%E5%BA%95%E6%9C%89%E6%B2%A1%E6%9C%89%E7%94%A8"><span class="nav-number">1.10.</span> <span class="nav-text">回传 reasoning 到底有没有用</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8F%82%E8%80%83%E8%B5%84%E6%96%99"><span class="nav-number">1.11.</span> <span class="nav-text">参考资料</span></a></li></ol></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="Sheep"
+      src="https://github.com/Sheep1433.png">
+  <p class="site-author-name" itemprop="name">Sheep</p>
+  <div class="site-description" itemprop="description">Agent 应用开发、后端技术、个人知识沉淀的技术博客</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">12</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">4</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">36</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/Sheep1433" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;Sheep1433" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:hnzzq123@gmail.com" title="Email → mailto:hnzzq123@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>Email</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://sheep1433.github.io/2026/12/27/%E6%80%9D%E8%80%83%E5%86%85%E5%AE%B9%E5%9B%9E%E4%BC%A0/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="https://github.com/Sheep1433.png">
+      <meta itemprop="name" content="Sheep">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="浪迹天涯">
+      <meta itemprop="description" content="Agent 应用开发、后端技术、个人知识沉淀的技术博客">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="思考内容回传：多轮 Agent 中的 Reasoning 与 Prefix Cache | 浪迹天涯">
+      <meta itemprop="description" content="从 Noesis 的思考内容回传实现出发，讨论多轮 Agent 中的 reasoning 状态、前缀缓存、KV 分叉，以及历史思考的保留与清理。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          思考内容回传：多轮 Agent 中的 Reasoning 与 Prefix Cache
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-27 19:44:00 / 修改时间：20:29:39" itemprop="dateCreated datePublished" datetime="2026-12-27T19:44:00+08:00">2026-12-27</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/Agent-%E5%B7%A5%E7%A8%8B/" itemprop="url" rel="index"><span itemprop="name">Agent 工程</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="far fa-eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>8.3k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>30 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">从 Noesis 的思考内容回传实现出发，讨论多轮 Agent 中的 reasoning 状态、前缀缓存、KV 分叉，以及历史思考的保留与清理。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><h1 id="思考内容回传：多轮-Agent-中的-Reasoning-与-Prefix-Cache"><a href="#思考内容回传：多轮-Agent-中的-Reasoning-与-Prefix-Cache" class="headerlink" title="思考内容回传：多轮 Agent 中的 Reasoning 与 Prefix Cache"></a>思考内容回传：多轮 Agent 中的 Reasoning 与 Prefix Cache</h1><p>最近在写 Noesis 的上下文管理时，碰到了一个挺有意思的问题。我跑完一轮会话，接着问模型：「你还记得上一轮想过什么吗？」模型说不记得。但我去看第二轮实际发出去的请求，上一轮 assistant 消息里的 reasoning_content 明明还在。</p>
+<p>当然，问模型这个问题本身就不太靠谱。模型只是根据当前收到的上下文继续生成，并不能可靠地判断客户端有没有回传上一轮的思考。想确认这件事，还是得看请求体。不过这让我开始考虑另一个问题：上一轮生成的 reasoning，到底应该怎么处理？</p>
+<p>直接扔掉似乎有些浪费。尤其是在 Agent 连续调用工具的时候，模型可能已经花了几千个 token 分析问题、制定计划，工具调用只是其中的一个步骤。但全部保留也不见得合理。一个长程 Agent 跑上几十轮，历史思考的长度可能远远超过最终答案。再加上 Prompt Cache，事情就更复杂了。删掉一段历史思考，后面的缓存还能不能用？如果完整回传，是不是就能接着上一轮的 KV Cache 继续生成？</p>
+<span id="more"></span>
+
+<h2 id="思考内容到底存在哪儿"><a href="#思考内容到底存在哪儿" class="headerlink" title="思考内容到底存在哪儿"></a>思考内容到底存在哪儿</h2><p>Agent 界面上能够展开历史思考，和模型下一轮能够看到历史思考，是两件不同的事。前者只需要客户端把收到的 reasoning 保存下来，后者则取决于构造模型请求时有没有把它放进去。即使放进去了，也不能说明推理引擎一定复用了之前的计算结果。</p>
+<p>这里实际上涉及四层状态：</p>
+<pre>
+<code class="mermaid">
+
+flowchart TD
+    R[&quot;模型响应&quot;] --&gt; T[&quot;Observability &#x2F; Trace&lt;br&#x2F;&gt;思考展示、日志与调试&quot;]
+    R --&gt; H[&quot;Canonical Model History&lt;br&#x2F;&gt;Agent 维护的逻辑历史&quot;]
+    R --&gt; S[&quot;Protocol Continuation State&lt;br&#x2F;&gt;签名、密文、续接 ID&quot;]
+    H --&gt; P[&quot;构造下一轮请求&quot;]
+    S --&gt; P
+    P --&gt; A[&quot;API Adapter &#x2F; Chat Template&quot;]
+    A --&gt; I[&quot;模型输入与协议续接&quot;]
+    I --&gt; K[&quot;Physical Execution State&lt;br&#x2F;&gt;KV Cache &#x2F; Runtime State&quot;]
+</code>
+</pre>
+
+<p>Trace 主要用于展示和调试。平时在 Agent 界面上展开的思考过程，以及日志里记录的 reasoning，都属于这一层。Canonical Model History 是 Agent 自己维护的逻辑历史，决定了下一轮请求需要提供哪些上下文。</p>
+<p>Protocol Continuation State 则是模型协议要求保留的一些状态，例如签名、密文和 response ID。这些东西不一定能被人直接阅读，但可能是模型继续完成任务所必需的。最后一层是 Physical Execution State，也就是推理引擎中的 KV Cache 等运行时状态。这部分通常由模型服务端管理，客户端很难直接控制。</p>
+<p>拿 vLLM 举例，它的 Reasoning Parser 可以把模型输出拆成 reasoning_content 和 content，但这个过程只是解析输出。下一轮是否把 reasoning 重新拼进 Prompt，取决于客户端传入的消息和模型的 Chat Template。对于推理引擎来说，最终处理的仍然是一串 token。至于其中哪段在界面上被折叠成了思考过程，哪段被显示为正文，并不重要。</p>
+<p>所以日志里有 reasoning，不代表下一轮模型能看到它；请求里有 reasoning，也不代表对应的 KV 一定还在。</p>
+<h2 id="Agent-的一轮对话什么时候才算结束"><a href="#Agent-的一轮对话什么时候才算结束" class="headerlink" title="Agent 的一轮对话什么时候才算结束"></a>Agent 的一轮对话什么时候才算结束</h2><p>我一开始考虑的是，每轮对话结束后要不要清理 reasoning。但在 Agent 场景下，「一轮」其实有两种含义。</p>
+<p>假设用户让 Agent 修改一段代码，模型先读取文件，搜索相关实现，然后执行修改，最后跑测试。整个过程可能涉及多次模型请求。</p>
+<pre>
+<code class="mermaid">
+
+sequenceDiagram
+    participant U as User
+    participant A as Agent
+    participant M as Model
+    participant T as Tool
+    U-&gt;&gt;A: User Request
+    rect rgba(100,116,139,0.08)
+        Note over A,T: Assistant Turn
+        A-&gt;&gt;M: Request
+        M--&gt;&gt;A: Reasoning 1 + Tool Call 1
+        A-&gt;&gt;T: Execute
+        T--&gt;&gt;A: Tool Result 1
+        A-&gt;&gt;M: History + Tool Result 1
+        M--&gt;&gt;A: Reasoning 2 + Tool Call 2
+        A-&gt;&gt;T: Execute
+        T--&gt;&gt;A: Tool Result 2
+        A-&gt;&gt;M: History + Tool Result 2
+        M--&gt;&gt;A: Final Answer
+    end
+    A--&gt;&gt;U: Final Answer
+    Note over U,A: Assistant Turn 结束
+    U-&gt;&gt;A: Next User Request
+</code>
+</pre>
+
+<p>从 API 调用的角度看，这里已经发生了好几轮请求。但从用户的角度看，他只提了一个问题，助手也还没有完成回答。虽然一些 API 会把工具结果编码在 user 消息里，但它和用户真正发来一条新消息的含义并不一样。</p>
+<p>举个例子，模型第一次思考时制定了一个计划：</p>
+<blockquote>
+<p>先检查配置加载逻辑，确认 base_url 的来源。如果环境变量覆盖了配置，再检查 provider 的初始化过程。</p>
+</blockquote>
+<p>随后它调用工具读取了配置文件。如果工具执行完之后，客户端只保留工具调用和工具结果，把刚才的 reasoning 删掉，那么模型虽然还能看到读出来的文件，却可能丢失自己之前制定的计划。它当然可以根据现有上下文重新分析，只不过之前已经做过的工作，现在可能又要做一遍。</p>
+<p>对于简单的工具调用，这种影响可能不大。但如果是一个需要几十次工具调用的长程任务，历史思考中可能还包含已经排除的方案、尚未验证的假设，以及后续准备执行的步骤。这些信息并不一定会出现在最终的工具调用参数里。</p>
+<p>所以我更倾向于以完整的 Assistant Turn 作为 reasoning 管理的边界。在最终答案产生之前，尽量保留模型返回的完整响应，包括思考内容、工具调用，以及协议要求的续接状态。等用户真正提出下一个问题，再考虑之前的 reasoning 是否还有保留价值。</p>
+<p>当然，具体能不能删，还得看模型本身的协议要求。</p>
+<h2 id="Reasoning-不一定是一段文本"><a href="#Reasoning-不一定是一段文本" class="headerlink" title="Reasoning 不一定是一段文本"></a>Reasoning 不一定是一段文本</h2><p>如果只接入一种模型，思考回传其实没有那么麻烦。以 DeepSeek 为例，思考内容通过 reasoning_content 返回，与 content 是同一级字段。</p>
+<p>按照目前的文档，带 tools 的请求需要完整回传历史轮次的 reasoning_content，即使某一轮没有实际调用工具，也需要保留。没有正确回传可能导致 400。不带 tools 的请求则不需要回传历史思考，即使传了也会被忽略。这里判断的是请求有没有携带 tools，而不是模型上一轮有没有返回 tool_calls。</p>
+<p>最简单的处理方式是直接把整个 assistant message 放回历史：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">messages.append(response.choices[<span class="number">0</span>].message)</span><br></pre></td></tr></table></figure>
+
+<p>如果自己维护消息结构，就需要记得保留 reasoning_content：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">messages.append(&#123;</span><br><span class="line">    <span class="string">&quot;role&quot;</span>: <span class="string">&quot;assistant&quot;</span>,</span><br><span class="line">    <span class="string">&quot;content&quot;</span>: message.content,</span><br><span class="line">    <span class="string">&quot;reasoning_content&quot;</span>: message.reasoning_content,</span><br><span class="line">    <span class="string">&quot;tool_calls&quot;</span>: message.tool_calls,</span><br><span class="line">&#125;)</span><br></pre></td></tr></table></figure>
+
+<p>但这种明文回传方式并不适用于所有模型。Anthropic 的 thinking block 带有 signature，Gemini 的部分响应内容带有 thoughtSignature，OpenAI Responses API 则可以通过 reasoning item、previous_response_id 或 encrypted_content 等机制延续上下文和思考状态。这些内容不能像普通文本一样随意修改、截断或者合并。</p>
+<p>有些模型还会同时返回思考摘要和密文。例如火山方舟的部分模型，reasoning_content 实际上只是供客户端展示的摘要，真正用于延续思考的是 encrypted_content。只回传摘要，请求仍然可能正常执行，但模型已经拿不到完整的历史思考状态。这类问题比直接报错更难发现。界面能正常显示思考，工具也能正常调用，看起来什么都没坏。</p>
+<p>所以在设计 Agent 的消息结构时，我觉得至少应该区分可读的 reasoning 和模型协议要求的续接状态。前者可以用于展示、调试，必要时也可以摘要；后者则需要尽可能保留原始内容、所属 block 的顺序，以及它来自哪个模型和服务端。如果一开始就把所有模型返回的 thinking 都统一成一个字符串，后面再想支持带签名或者密文的模型，就会比较麻烦。</p>
+<h2 id="删除-reasoning-后，缓存还能命中多少"><a href="#删除-reasoning-后，缓存还能命中多少" class="headerlink" title="删除 reasoning 后，缓存还能命中多少"></a>删除 reasoning 后，缓存还能命中多少</h2><p>这是我比较关心的问题。假设模型已经完成一轮回答，客户端决定清理这轮 reasoning，只保留最终答案。那么下一次请求时，之前计算好的 KV Cache 还能用多少？</p>
+<p>Prefix Cache 的匹配依据是 token 序列。vLLM 的 Automatic Prefix Caching 使用父 Block Hash、当前 Block 的 token 以及其他附加信息构造缓存键；SGLang 的 RadixCache 则通过 Token ID 组成的 Radix Tree 查找最长公共前缀。虽然实现方式不同，但都依赖从序列开头开始的精确匹配。</p>
+<p>为了方便讨论，先忽略 Chat Template 和特殊 token，记：</p>
+<ul>
+<li>$P_t$：第 $t$ 轮生成开始前已有的 Prompt。</li>
+<li>$R_t$：这一轮生成的 reasoning。</li>
+<li>$A_t$：这一轮生成的最终答案。</li>
+<li>$U_{t+1}$：下一轮用户输入。</li>
+</ul>
+<p>模型完成生成后，对应的 token 序列是：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">P_t | R_t | A_t</span><br></pre></td></tr></table></figure>
+
+<p>如果下一轮完整保留 reasoning，新的 Prompt 是：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">P_t | R_t | A_t | U_&#123;t+1&#125;</span><br></pre></td></tr></table></figure>
+
+<p>假设上一轮生成的 KV 仍然可用，并且新的请求能够还原完全相同的 token 前缀，理论上只需要处理新加入的用户输入。</p>
+<p>如果把 reasoning 删掉，情况就变了：</p>
+<pre>
+<code class="mermaid">
+
+flowchart LR
+    P[&quot;P_t&lt;br&#x2F;&gt;共享前缀&quot;]
+    P --&gt; R[&quot;R_t&quot;]
+    R --&gt; A[&quot;A_t&lt;br&#x2F;&gt;旧 KV&quot;]
+    A --&gt; U1[&quot;U_t+1&quot;]
+    P --&gt; A2[&quot;A_t&lt;br&#x2F;&gt;重新 Prefill&quot;]
+    A2 --&gt; U2[&quot;U_t+1&quot;]
+    A -.-|&quot;文本相同，KV 不同&quot;| A2
+    classDef cached fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef fresh fill:#fef3c7,stroke:#d97706,color:#78350f
+    class P,R,A cached
+    class A2,U1,U2 fresh
+</code>
+</pre>
+
+<p>上面的路径是完整保留 reasoning 的情况，下面则是删除 reasoning 后形成的新路径。绿色表示理论上可以复用的 KV，黄色表示需要重新计算的部分。</p>
+<p>从 $P_t$ 结束的位置开始，两条序列就分叉了。虽然 $A_t$ 的文本完全没有变化，但 Prefix Cache 无法跳过中间的 $R_t$，再继续命中后面的 $A_t$。不过前面的 $P_t$ 仍然可以复用，并不需要重新计算整个 Prompt。</p>
+<p>如果使用 vLLM 这种按完整 Block 缓存的实现，设 Block 大小为 $B$，实际能够命中的前缀长度还需要向下取整：</p>
+<p>$$<br>L_{\text{cached}} &#x3D;<br>\left\lfloor \frac{|P_t|}{B} \right\rfloor B<br>$$</p>
+<p>分叉点所在的 Block 如果无法完整匹配，还可能额外重算最多 $B-1$ 个前缀 token。实际缓存命中还受到模型版本、Tokenizer、Chat Template、特殊 token、缓存驱逐和请求路由等因素影响。</p>
+<p>这里讨论的是上一轮生成 KV 可以被后续请求复用的理想情况。对于托管 API，客户端通常看不到服务端内部的物理执行状态。即使 previous_response_id 可以正常续接，也不能据此判断服务端是不是直接复用了同一条 GPU KV Chain。</p>
+<h3 id="为什么不能直接把中间的-KV-删掉"><a href="#为什么不能直接把中间的-KV-删掉" class="headerlink" title="为什么不能直接把中间的 KV 删掉"></a>为什么不能直接把中间的 KV 删掉</h3><p>既然 reasoning 对应的 token 不需要了，能不能直接把它的 KV 删掉，再把后面的答案接上去？这个想法乍一看挺合理。毕竟答案文本没有变化，为什么还要重新计算？</p>
+<p>问题在于，KV 并不是 token 文本本身的静态表示。</p>
+<p>对于标准 Decoder-only 因果 Transformer，原来答案中第 $i$ 个 token 对应的 KV 可以抽象为：</p>
+<p>$$<br>KV(A_t,i)&#x3D;f_\theta(P_t,R_t,A_{t,\leq i},p_i)<br>$$</p>
+<p>删除 reasoning 后，需要的则是：</p>
+<p>$$<br>KV’(A_t,i)&#x3D;f_\theta(P_t,A_{t,\leq i},p’_i)<br>$$</p>
+<p>原来的答案 token 在计算时可以注意到前面的 reasoning。删除这段 reasoning 后，答案 token 所处的上下文已经变了。除此之外，后续 token 的位置编号也可能前移，RoPE 相位随之发生变化。即使暂时不考虑位置编码，前序上下文发生变化这一点，就已经足以让原来的 KV 不再适用于新的序列。而前面答案 token 的隐藏状态变化后，又会继续影响后面的答案 token。因此，可以直接保留的是答案文本，而不是它在旧上下文中计算出来的 KV。</p>
+<p>好在因果注意力保证了 $P_t$ 不会受到后面生成内容的影响，所以前面已经计算好的部分不需要动。旧分支上的 KV 仍然有效，只是不能直接拼接到新分支上。</p>
+<h3 id="工具调用中的-reasoning-回传"><a href="#工具调用中的-reasoning-回传" class="headerlink" title="工具调用中的 reasoning 回传"></a>工具调用中的 reasoning 回传</h3><p>放到工具调用场景中也是一样的。假设 $S$ 是静态前缀，$U_1$ 是用户输入，$R_1$ 是思考，$C_1$ 是模型生成的正文或工具调用。</p>
+<p>第一次模型请求：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">S | U1</span><br></pre></td></tr></table></figure>
+
+<p>模型生成结束后：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">S | U1 | R1 | C1</span><br></pre></td></tr></table></figure>
+
+<p>执行工具，拿到工具结果 $T_1$，接下来有两种构造请求的方式：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">保留 reasoning：</span><br><span class="line">S | U1 | R1 | C1 | T1</span><br><span class="line"></span><br><span class="line">删除 reasoning：</span><br><span class="line">S | U1 |      C1 | T1</span><br></pre></td></tr></table></figure>
+
+<p>如果协议允许这两种请求，前者理论上只需要对新增的工具结果做 Prefill，后者则需要从 $C_1$ 开始重新计算。这也是在工具循环中保留 reasoning 的一个额外好处：除了延续模型之前的思考，还能尽可能维持 token 前缀的连续性。</p>
+<p>上述推导针对的是 reasoning 和最终答案确实处于同一条 token 流中的标准因果 Transformer。对于只暴露 opaque state 的托管 API，服务端内部如何组织这些状态，不能直接套用这个假设。</p>
+<h2 id="缓存命中率下降，未必意味着成本增加"><a href="#缓存命中率下降，未必意味着成本增加" class="headerlink" title="缓存命中率下降，未必意味着成本增加"></a>缓存命中率下降，未必意味着成本增加</h2><p>理解了 KV 分叉之后，很容易产生一个疑问：既然删除 reasoning 会破坏后续缓存，那是不是应该一直保留？算一笔账。</p>
+<p>假设当前会话已有 20,000 tokens 的 Prompt，模型这一轮思考用了 4,000 tokens，最终答案只有 300 tokens。下一轮用户又输入了 100 tokens。</p>
+<p>忽略 Block 对齐等细节：</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th align="right">保留 reasoning</th>
+<th align="right">删除 reasoning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>历史 Prompt</td>
+<td align="right">20,000</td>
+<td align="right">20,000</td>
+</tr>
+<tr>
+<td>历史 Reasoning</td>
+<td align="right">4,000</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>历史 Answer</td>
+<td align="right">300</td>
+<td align="right">300</td>
+</tr>
+<tr>
+<td>新增用户输入</td>
+<td align="right">100</td>
+<td align="right">100</td>
+</tr>
+<tr>
+<td>下一轮 Prompt 长度</td>
+<td align="right">24,400</td>
+<td align="right">20,400</td>
+</tr>
+<tr>
+<td>理论可复用前缀</td>
+<td align="right">24,300</td>
+<td align="right">20,000</td>
+</tr>
+<tr>
+<td>新增 Prefill</td>
+<td align="right">100</td>
+<td align="right">400</td>
+</tr>
+<tr>
+<td>理论缓存命中率</td>
+<td align="right">99.59%</td>
+<td align="right">98.04%</td>
+</tr>
+</tbody></table>
+<p>删除 reasoning 后，少命中了 4,300 tokens。但实际多出来的 Prefill 只有 300 tokens。因为那 4,000 个 reasoning tokens 已经不在新的 Prompt 里了，根本不需要重新计算。需要重算的只是后面的最终答案。相当于用一次额外的 300 tokens Prefill，换取后续上下文减少 4,000 tokens。</p>
+<p>如果会话还要继续很久，这 4,000 tokens 原本会一直占用上下文空间。对于密集全注意力模型，它们还会增加后续每一步 Decode 的注意力长度，以及活跃会话的 KV Cache 占用。这里说的是活跃序列所需的 KV，旧分支上的缓存并不会因为客户端删除了一段历史就立即从服务端释放，什么时候驱逐仍然由推理引擎决定。</p>
+<p>从这个角度看，清理已经完成的历史思考可能是划算的，尤其是 reasoning 远长于最终答案的时候。不过，token 数量和实际计算成本也不能直接画等号。</p>
+<p>假设可复用历史长度为 $H$，新增 Prefill 长度为 $q$，密集全注意力中的 Attention 计算量大致包含：</p>
+<p>$$<br>qH+\frac{q(q+1)}{2}<br>$$</p>
+<p>即使新增 Prefill 的 token 数量相同，历史上下文长度不同，实际计算开销也可能不同。此外还有 KV 读取、显存带宽和远端缓存加载等开销。不同模型架构下，实际成本也会有所区别。</p>
+<p>前面这个例子删除的是紧挨着当前轮次的 reasoning。如果删除的是十几轮之前的一段历史思考，那么从那个位置开始，后面所有的消息都可能需要重新 Prefill。这个时候，重新计算的成本就不只是几百个答案 token 了。所以清理的时机也很重要。如果已经决定某段 reasoning 不再保留，越早处理，通常需要重新计算的后缀就越短。</p>
+<p>当然，更重要的还是任务质量。如果为了省几千个 token，把模型当前还需要的计划删掉，导致它重新分析问题、重复调用工具，最后反而可能消耗更多 token。这也是为什么我目前更倾向于在完整 Assistant Turn 之间考虑清理策略，而不是在尚未结束的工具循环中做这件事。</p>
+<p>前提是模型协议允许这么做。</p>
+<h2 id="一次实际的缓存统计"><a href="#一次实际的缓存统计" class="headerlink" title="一次实际的缓存统计"></a>一次实际的缓存统计</h2><p>12 月 27 日，我在火山方舟的 DeepSeek V4 Flash 上跑了一条会话，一共有 15 次模型请求，整体缓存命中率为 97.36%。回传的 reasoning_content 大约只占每轮总输入的 1% 到 3%，其余大部分是静态前缀和已经积累的历史消息。</p>
+<p>其中命中率最低的一轮是 91.84%。单看这个数字，很容易以为缓存中途断了一次。但翻了一下请求记录，发现那一轮新增了约 1,558 tokens 的工具输出。</p>
+<p>平时看的缓存命中率通常是：</p>
+<p>$$<br>\text{Cache Hit Rate}_t &#x3D;<br>\frac{\text{Cached Input}_t}{\text{Input}_t}<br>$$</p>
+<p>这个指标当然有用，但在 Agent 场景下，每轮新增的工具输出长度差异可能很大。假设上一轮已经处理了 20,000 tokens，这一轮工具调用又读进来一个 5,000 tokens 的文件。即使之前的 20,000 tokens 全部命中，当前请求的缓存命中率也只有 80%。缓存没有断，只是分母变大了。反过来，如果 System Prompt 本身就很长，即使后面一小段历史 reasoning 没有正确回传，整体命中率可能依然很好看。</p>
+<p>为了排查这类问题，我又算了一个比例，暂且叫它前缀保留率：</p>
+<p>$$<br>\text{Prefix Retention}<em>t \approx<br>\frac{\text{Cached Input}<em>t}<br>{\text{Input}</em>{t-1}+\text{Output}</em>{t-1}}<br>$$</p>
+<p>它主要用来观察上一轮已经处理过的序列，在当前请求中大致保留了多少。</p>
+<p>这次会话中几个比较有代表性的数据：</p>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th align="right">实测结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>模型请求次数</td>
+<td align="right">15</td>
+</tr>
+<tr>
+<td>整体缓存命中率</td>
+<td align="right">97.36%</td>
+</tr>
+<tr>
+<td>单次最低缓存命中率</td>
+<td align="right">91.84%</td>
+</tr>
+<tr>
+<td>最低前缀保留率</td>
+<td align="right">99.24%</td>
+</tr>
+<tr>
+<td>最低命中率轮次新增工具输出</td>
+<td align="right">约 1,558 tokens</td>
+</tr>
+<tr>
+<td>回传 reasoning 占每轮输入比例</td>
+<td align="right">约 1%～3%</td>
+</tr>
+</tbody></table>
+<p>15 次请求中，能够进行前后比较的轮次，最低前缀保留率也有 99.24%。之前的前缀基本都命中了，只是某些轮次新增的输入比较多，导致整体命中率下降。</p>
+<p>当然，这个比例只是一个方便排查的近似指标。模型的消息序列化方式、特殊 token、缓存粒度，以及上一轮输出是否真的全部进入了下一轮上下文，都会影响这个结果。特别是对于不暴露原始 reasoning 的模型，usage 中的输出 token 数不一定等于下一轮实际追加的 token 数。所以它不能作为严格的缓存证明，但比单独看整体命中率更容易发现问题。</p>
+<p>这次测试能够说明的是，在这条会话里，reasoning 回传没有明显破坏前缀缓存。至于它有没有提高任务完成质量，或者相比不回传 reasoning 节省了多少成本，仅凭这些数据还看不出来。</p>
+<h2 id="流式响应里容易漏掉的东西"><a href="#流式响应里容易漏掉的东西" class="headerlink" title="流式响应里容易漏掉的东西"></a>流式响应里容易漏掉的东西</h2><p>接入推理模型时，流式响应的合并还有一个细节。传统 OpenAI 兼容接口的处理逻辑，通常围绕两个字段展开：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">delta.content</span><br><span class="line">delta.reasoning_content</span><br></pre></td></tr></table></figure>
+
+<p>一个用于拼接正文，一个用于拼接思考。但部分支持密文思考的模型，会在思考结束之后、正文开始之前，通过独立的 chunk 返回 encrypted_content。这个 chunk 里的 content 和 reasoning_content 可能都是空的。</p>
+<pre>
+<code class="mermaid">
+
+sequenceDiagram
+    participant M as Model
+    participant C as Stream Collector
+    M--&gt;&gt;C: reasoning_content delta
+    M--&gt;&gt;C: reasoning_content delta
+    M--&gt;&gt;C: encrypted_content
+    Note over C: 此时 content 和 reasoning_content 可能为空
+    M--&gt;&gt;C: content delta
+    M--&gt;&gt;C: content delta
+    M--&gt;&gt;C: finish
+</code>
+</pre>
+
+<p>如果流式处理代码里有类似这样的逻辑：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">if</span> <span class="keyword">not</span> delta.content <span class="keyword">and</span> <span class="keyword">not</span> delta.reasoning_content:</span><br><span class="line">    <span class="keyword">continue</span></span><br></pre></td></tr></table></figure>
+
+<p>那么密文就可能被直接跳过。界面上看到的思考和正文仍然是完整的，只有下一轮构造请求时才会发现缺少了续接状态。</p>
+<p>对于带签名的 thinking block，同样需要注意原始 block 的顺序。不能简单地把所有 thinking 文本拼成一个字符串，再随便找个地方放回去。流式收集器需要知道自己收集的是普通文本、思考文本，还是模型协议要求保留的原始载荷。</p>
+<p>另外，密文思考也不会让实际的 reasoning tokens 凭空消失。模型生成思考时，原始 reasoning tokens 仍然属于输出用量。客户端看到的摘要可能只有几百个字，但实际思考可能消耗了几千个 token。下一轮回传时，如果历史思考实际进入模型上下文，又会涉及输入计费，并可能享受缓存折扣。</p>
+<p>使用 previous_response_id 也不意味着历史上下文变成了免费的，只是客户端不需要自己重新传输完整历史。所以统计 Agent 的 token 成本时，还是得以服务端返回的 usage 为准，不能只根据界面上展示的文本长度估算。</p>
+<h2 id="切换模型时，历史思考怎么处理"><a href="#切换模型时，历史思考怎么处理" class="headerlink" title="切换模型时，历史思考怎么处理"></a>切换模型时，历史思考怎么处理</h2><p>Noesis 支持在同一个会话中切换模型，这让 reasoning 回传又多了一个问题。假设前面使用的是 Claude，历史消息中有带签名的 thinking blocks，现在切换到 DeepSeek，这些内容应该怎么办？</p>
+<p>普通的 assistant 文本可以继续保留，但原模型生成的签名和密文显然不能指望另一个模型理解。pi-book 第五章对这部分消息变换的介绍值得一看。pi 在处理历史 thinking block 时，会根据目标模型和 block 类型决定是否保留。对于同模型的历史思考，尽量原样回放；跨模型时，无法解释的密文和签名需要丢弃，而可读的 thinking 文本则可以降级成普通 text block。</p>
+<p>降级成普通文本后，目标模型仍然能够读到原来的思考内容，但它已经不再具备原协议中的 reasoning 状态。不过，把历史思考转成普通文本也不一定总是合适。一方面，这会改变消息的语义和 token 序列；另一方面，历史 reasoning 中可能包含大量探索过程和已经被放弃的方案，未必值得让另一个模型全部读一遍。</p>
+<p>这里还有一个值得考虑的问题：跨模型转换时，是直接修改历史消息，还是只修改当前请求？我更倾向于后者。</p>
+<p>假设一个会话先使用模型 A，再切换到模型 B，最后又切回模型 A。如果第一次切换时就把签名和密文从历史记录中删掉，之后即使切回原模型，也没有办法恢复这些内容。如果只在构造请求时过滤不兼容的状态，原始历史就不会受到影响。</p>
+<p>当然，能够重新拿到原始状态，不代表签名一定还能通过校验。对于绑定了完整历史前缀的签名，中间发生过的上下文变化仍然可能使它失效。</p>
+<h3 id="LiteLLM-能处理多少"><a href="#LiteLLM-能处理多少" class="headerlink" title="LiteLLM 能处理多少"></a>LiteLLM 能处理多少</h3><p>Noesis 的模型接入使用了 LiteLLM。LiteLLM 已经处理了不少 reasoning 相关的协议转换，例如 Anthropic 的 thinking blocks、DeepSeek 的 reasoning_content，以及 Gemini 的 thoughtSignature。但它主要处理的是单次请求的协议适配。</p>
+<p>如果调用 acompletion() 时，传入的 messages 已经没有上一轮的 reasoning，它也不可能凭空把这段内容找回来。什么时候保留历史思考、什么时候压缩、切换模型时哪些状态应该跳过，这些仍然需要 Agent 自己管理。</p>
+<p>还有一个比较具体的兼容性问题。LiteLLM 的 is_unsignable_thinking_block 会把没有非空 signature 的 thinking block 判断为不可签名的 block，并在转换时过滤掉。对于 Anthropic 官方端点，这么处理有它的理由。</p>
+<p>但有些第三方 Anthropic 兼容端点返回的是明文 thinking，并没有签名。客户端明明保存了历史思考，经过 LiteLLM 转换后却可能被静默删除。ZCode 和 pi-ai 都有针对这类兼容端点的处理，后者通过模型目录中的 allowEmptySignature 区分不同模型的行为。</p>
+<p>因此，排查 reasoning 回传问题时，不能只看传给 LiteLLM 的 messages，最好再确认一下最终序列化出去的 HTTP 请求。</p>
+<h2 id="Noesis-里的实现"><a href="#Noesis-里的实现" class="headerlink" title="Noesis 里的实现"></a>Noesis 里的实现</h2><p>目前 Noesis 主要使用 OpenAI 兼容的 Chat Completions 接口，所以我没有一开始就做完整的跨厂商 reasoning 状态转换。先把思考内容和普通消息内容分开。</p>
+<p>原来的消息内容抽象是：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">ContentBlock = TextBlock | ImageBlock</span><br></pre></td></tr></table></figure>
+
+<p>这里主要放用户可见内容，会参与界面渲染、上下文压缩和 token 统计。</p>
+<p>思考内容则单独使用 AssistantReasoning 保存，内部是一段明文文本和来源信息：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">AssistantReasoning</span><br><span class="line">  text</span><br><span class="line">  origin: ReasoningOrigin</span><br><span class="line">    model</span><br><span class="line">    base_url</span><br></pre></td></tr></table></figure>
+
+<p>界面上的 reasoning_delta 和模型上下文里的 reasoning_content 分开处理。即使某段历史思考因为模型切换而不再参与上下文，用户仍然可以在界面上查看它。对于签名、密文之类的状态，更完整的实现还需要保存原始载荷及 block 顺序。这部分目前没有做完整的跨协议抽象。</p>
+<h3 id="根据模型来源决定是否回传"><a href="#根据模型来源决定是否回传" class="headerlink" title="根据模型来源决定是否回传"></a>根据模型来源决定是否回传</h3><p>目前的回放条件比较简单：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">current.model == origin.model</span><br><span class="line"><span class="keyword">and</span> current.base_url == origin.base_url</span><br></pre></td></tr></table></figure>
+
+<p>只有当前模型和端点都与产生 reasoning 时一致，才把 reasoning_content 写回历史 assistant 消息。</p>
+<p>为什么还要比较 base_url？因为在 OpenAI 兼容接口中，同一个 model name 完全可能对应不同的服务端。即使模型名称一样，背后的模型版本、Chat Template 和 reasoning 协议也不一定相同。如果当前路由不同，就暂时不回传 reasoning，但不会从历史记录里删除它。</p>
+<pre>
+<code class="mermaid">
+
+flowchart TD
+    H[&quot;原始 Assistant 历史&lt;br&#x2F;&gt;Content + Tool Calls + Reasoning&quot;]
+    H --&gt; R{&quot;存在 Reasoning 且当前路由&lt;br&#x2F;&gt;与 ReasoningOrigin 一致?&quot;}
+    R --&gt;|是| A[&quot;Content + Tool Calls&lt;br&#x2F;&gt;+ reasoning_content&quot;]
+    R --&gt;|否| B[&quot;Content + Tool Calls&quot;]
+    A --&gt; L[&quot;LiteLLM&lt;br&#x2F;&gt;协议转换与序列化&quot;]
+    B --&gt; L
+    L --&gt; M[&quot;Model API&quot;]
+    H -.- N[&quot;原始历史保持不变&quot;]
+</code>
+</pre>
+
+<p>同一条历史消息，使用原来的模型时：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;role&quot;</span><span class="punctuation">:</span> <span class="string">&quot;assistant&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;content&quot;</span><span class="punctuation">:</span> <span class="string">&quot;我先核对配置。&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;reasoning_content&quot;</span><span class="punctuation">:</span> <span class="string">&quot;用户要确认端点，先检查配置中的 api_type 和 base_url……&quot;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>切换到其他模型或端点后：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;role&quot;</span><span class="punctuation">:</span> <span class="string">&quot;assistant&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;content&quot;</span><span class="punctuation">:</span> <span class="string">&quot;我先核对配置。&quot;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>如果原消息中存在 tool_calls，两种情况下都会保留。之后切回原来的模型和端点，之前保存的 reasoning 仍然可以重新回放。</p>
+<p>这里的判断主要针对明文 reasoning。同一个 (model, base_url) 并不能保证服务端背后的模型永远不变，更不能保证绑定了历史前缀的签名仍然有效。不过对于目前 Noesis 接入的模型，这个判断已经能够覆盖主要的使用场景。</p>
+<h3 id="路由信息的来源"><a href="#路由信息的来源" class="headerlink" title="路由信息的来源"></a>路由信息的来源</h3><p>base_url 在 provider 构造时确定，解析顺序是：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">显式配置</span><br><span class="line">  -&gt; OPENAI_API_BASE</span><br><span class="line">  -&gt; OPENAI_BASE_URL</span><br><span class="line">  -&gt; 空值</span><br></pre></td></tr></table></figure>
+
+<p>URL 会进行归一化。在 provider 初始化时固定路由身份，可以避免运行过程中配置或者环境变量变化，导致历史 reasoning 被发往错误的端点。</p>
+<p>回放逻辑放在 Agent 核心循环构造请求消息的位置，provider 负责提供路由身份和协议序列化。这样核心循环不需要针对每个厂商写一套分支。</p>
+<h3 id="流式响应与历史提交"><a href="#流式响应与历史提交" class="headerlink" title="流式响应与历史提交"></a>流式响应与历史提交</h3><p>流式响应中的 reasoning 增量需要和正文增量分开累积。一次请求失败或者被取消时，不应该把这次收到的半截思考作为完整历史保存下来。重试时也需要重新收集，避免把两次请求的 reasoning 拼在一起。如果后续要支持带签名的 thinking block，还需要按 block index 收集文本与签名，并保留原始顺序。独立 chunk 中的密文也需要单独捕获。</p>
+<p>相关代码主要在：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">noesis_protocol/reasoning.py</span><br><span class="line">noesis_ai/litellm_compat.py</span><br><span class="line">noesis_agent/context/reasoning.py</span><br></pre></td></tr></table></figure>
+
+<p>目前这套实现主要解决 OpenAI 兼容 Chat Completions 的明文思考回放，还没有处理 Anthropic 的签名前缀绑定、签名失效恢复，以及完整的跨厂商 opaque payload 转换。</p>
+<h2 id="回传-reasoning-到底有没有用"><a href="#回传-reasoning-到底有没有用" class="headerlink" title="回传 reasoning 到底有没有用"></a>回传 reasoning 到底有没有用</h2><p>回到最初的问题。确认 reasoning 有没有回传，直接检查上一轮响应和下一轮实际发出去的请求就可以了。如果还想确认缓存有没有断，就对比前后两次请求的序列，以及服务端返回的缓存命中 token 数。但这些都只能说明客户端的实现是否符合预期。</p>
+<p>我真正想知道的是，保留历史 reasoning 对 Agent 完成任务究竟有多大帮助。尤其是已经结束的 Assistant Turn，里面可能有大量探索过程、被放弃的方案，以及最后并没有用上的分析。这些内容在下一轮任务中到底还有多少价值？</p>
+<p>比如一个 Agent 在修改代码之前分析了三种实现方案，最终选择了其中一种。修改完成后，代码本身、工具调用记录和最终答案都已经保存在上下文中。那么另外两种被放弃的方案，还有必要一直保留吗？如果下一轮用户要求调整实现，之前被放弃的方案可能还有参考价值。但如果用户已经开始了一个完全不同的任务，这些思考大概率只是在占用上下文空间。</p>
+<p>比较想做的是这样一组实验：</p>
+<table>
+<thead>
+<tr>
+<th>实验组</th>
+<th>历史思考处理方式</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A</td>
+<td>不回传历史 CoT</td>
+</tr>
+<tr>
+<td>B</td>
+<td>完整回传历史 CoT</td>
+</tr>
+<tr>
+<td>C</td>
+<td>只保留一份简短的显式任务计划</td>
+</tr>
+</tbody></table>
+<p>选择允许这些操作的模型，使用相同的任务、工具和参数，比较任务完成率、工具调用次数、重复调用次数、异常恢复能力、总 token 消耗和实际执行耗时。</p>
+<p>实验时还需要把 Assistant Turn 内部和 Assistant Turn 之间的 reasoning 分开考虑。前者关注的是模型能不能连续完成一个尚未结束的任务，后者关注的是已经完成的思考对后续任务还有多少帮助。这两个问题不一定会得到相同的答案。</p>
+<p>如果 C 组能够达到接近 B 组的任务表现，同时显著减少上下文长度，那么对于长程 Agent 来说，维护一份简短的任务计划，可能比完整保留历史思考更有价值。不过目前还没有这方面的对照数据。</p>
+<p>Noesis 现阶段的做法仍然比较保守：先保存收到的 reasoning，根据模型来源决定是否回放，暂时不主动清理同路由的历史思考。至于清理策略，前面的缓存推导至少说明了一件事：删除一段很长的 reasoning，并不意味着需要重新计算整个上下文。如果是在刚完成的 Assistant Turn 之后进行清理，额外付出的可能只是后面那段相对较短的答案的 Prefill 成本。</p>
+<p>以前我比较在意缓存命中率，希望整个 Agent 的请求序列尽可能保持 append-only。但现在看来，缓存命中率并不适合单独作为上下文管理的优化目标。一段已经没有价值的历史思考，即使每次都能命中缓存，也仍然占用上下文空间，并参与后续的注意力计算。反过来，一次有意的缓存分叉，如果能够换来更短、更有效的上下文，也不一定是坏事。</p>
+<p>真正需要弄清楚的，还是哪些思考值得留，哪些思考可以扔掉。这个问题可能得等后面的任务对照实验做完，才有比较靠谱的答案。</p>
+<h2 id="参考资料"><a href="#参考资料" class="headerlink" title="参考资料"></a>参考资料</h2><ul>
+<li><a target="_blank" rel="noopener" href="https://yuanlehome.github.io/blog/reasoning-token-multi-turn-prefix-cache">推理 Token 去哪了：多轮 Agent 中的 Reasoning State 与 Prefix Cache</a></li>
+<li><a target="_blank" rel="noopener" href="https://suchenl.github.io/research/topics/agent-reasoning/reviews/cot-tool-use-and-thinking-scheduling">CoT 是工具调用吗？长程 Agent 何时思考</a></li>
+<li><a target="_blank" rel="noopener" href="https://blog.cnbang.net/">Agent 模型的思维链是什么</a></li>
+<li><a target="_blank" rel="noopener" href="https://zhanghandong.github.io/pi-book/ch05-message-transform.html">消息变换：跨模型交接的隐藏复杂度 — pi 的设计艺术</a></li>
+<li><a target="_blank" rel="noopener" href="https://segmentfault.com/a/1190000048282699">当 reasoning 变成锁链：专有模型签名校验如何制造迁移成本</a></li>
+<li><a target="_blank" rel="noopener" href="https://segmentfault.com/a/1190000047848444">Reasoning 回传、签名与 Tool Use 状态回放</a></li>
+<li><a target="_blank" rel="noopener" href="https://api-docs.deepseek.com/zh-cn/guides/thinking_mode">DeepSeek 思考模式</a></li>
+<li><a target="_blank" rel="noopener" href="https://docs.claude.com/en/docs/build-with-claude/extended-thinking">Anthropic Extended Thinking</a></li>
+<li><a target="_blank" rel="noopener" href="https://developers.openai.com/api/docs/guides/persistent-reasoning">OpenAI Responses Reasoning Items</a></li>
+<li><a target="_blank" rel="noopener" href="https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures?hl=zh-CN">Gemini Thought Signatures</a></li>
+<li><a target="_blank" rel="noopener" href="https://ark.volcengine.com/region:cn-beijing/docs/agent-model-invocation-practice">火山方舟 Agent 场景模型调用注意事项</a></li>
+</ul>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          
+
+<div class="post-copyright">
+<ul>
+  <li class="post-copyright-author">
+      <strong>原作者： </strong>三岁浪迹天涯
+  </li>
+  <li class="post-copyright-link">
+      <strong>本文链接：</strong>
+      <a href="https://sheep1433.github.io/2026/12/27/%E6%80%9D%E8%80%83%E5%86%85%E5%AE%B9%E5%9B%9E%E4%BC%A0/" title="思考内容回传：多轮 Agent 中的 Reasoning 与 Prefix Cache">https://sheep1433.github.io/2026/12/27/思考内容回传/</a>
+  </li>
+  <li class="post-copyright-license">
+      <strong>版权声明： </strong>本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" rel="noopener" target="_blank"><i class="fab fa-fw fa-creative-commons"></i>BY-NC-SA</a> 许可协议。转载请注明出处！
+  </li>
+</ul>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+              <a href="/tags/%E4%B8%8A%E4%B8%8B%E6%96%87%E7%AE%A1%E7%90%86/" rel="tag"># 上下文管理</a>
+              <a href="/tags/Reasoning/" rel="tag"># Reasoning</a>
+              <a href="/tags/Prompt-Cache/" rel="tag"># Prompt Cache</a>
+              <a href="/tags/LiteLLM/" rel="tag"># LiteLLM</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/06/Agent%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1-%E4%B8%80%E6%AC%A1%E8%B0%83%E7%94%A8%E4%BB%8E%E6%A8%A1%E5%9E%8B%E5%88%B0%E8%90%BD%E7%9B%98/" rel="prev" title="工具定义只是起点：Noesis 如何控制一次 Agent 调用">
+                  <i class="fa fa-angle-left"></i> 工具定义只是起点：Noesis 如何控制一次 Agent 调用
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 2025 – 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">true</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">65k</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">3:58</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa fa-eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+</body>
+</html>
